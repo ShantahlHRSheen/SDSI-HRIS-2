@@ -1,0 +1,315 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Clock, Download, Loader2, ScrollText, Signature, Trash2 } from "lucide-react";
+import { useHris } from "@/lib/store";
+import { Modal } from "@/components/Modal";
+import { FileViewer, type ViewerFile } from "@/components/FileViewer";
+import { MySignature } from "@/components/leave/LeaveApplication";
+import { positionTitle } from "@/lib/helpers";
+import { buildCertificatesPdf, certificateTitle, loadCertificateAssets, type Certificate } from "@/lib/award-certificate";
+import { awardSetSignatures, createAwardSet, deleteAwardSet, fetchAwardSets, signAwardSet, type AwardEntry, type AwardSet, type AwardSetItem } from "@/lib/award-certificate-set";
+import type { Employee } from "@/lib/types";
+import { saeConfig } from "./SalesAdminEval";
+
+// Award certificates (phase 101), for HR and Upper Management. HR prepares
+// the list of awards and winners; the HR Manager and the Vice Chairperson
+// each review it and sign it once; every certificate then prints with both
+// e-signatures. A card's "Certificate" button prints that award alone — signed
+// when it's in a set both have signed.
+
+const certName = (e: Employee) => `${e.firstName}${e.middleName?.trim() ? ` ${e.middleName.trim().charAt(0).toUpperCase()}.` : ""} ${e.lastName}`;
+const when = (x: string) => new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" });
+
+export function useAwardCertificates(period: string) {
+  const { employees } = useHris();
+  const cfg = saeConfig();
+  const [sets, setSets] = useState<AwardSet[] | null>(null);
+  const [viewer, setViewer] = useState<ViewerFile | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const reload = useCallback(() => fetchAwardSets().then(setSets), []);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  // The signatories when no signed set applies: the HR Manager and the Vice Chairperson.
+  const hrEmp = employees.find((e) => e.status === "active" && e.roles?.includes("hr_admin") && positionTitle(e.positionId) === "HR Manager");
+  const vcEmp = employees.find((e) => e.id === cfg.vcId);
+
+  async function show(certs: Certificate[], set: AwardSet | null, name: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const sig = set ? await awardSetSignatures(set) : { hr: null, vc: null };
+      const bytes = await buildCertificatesPdf(certs, {
+        ...(await loadCertificateAssets()),
+        signatories: [
+          { name: set?.hrName ?? (hrEmp ? certName(hrEmp) : "HR Manager"), title: "HR Manager", signature: sig.hr },
+          { name: set?.vcName ?? (vcEmp ? certName(vcEmp) : cfg.vcTitle), title: cfg.vcTitle, signature: sig.vc },
+        ],
+      });
+      setViewer({ url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" })), name, kind: "pdf" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't make the certificate.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // One award card's certificate(s): signed when a set both signed has it.
+  function certificateFor(entry: AwardEntry) {
+    const signed = (sets ?? []).find((s) => s.hrSignedAt && s.vcSignedAt && entry.winners.every((w) => s.awards.some((a) => a.award === entry.award && a.employeeId === w.employeeId)));
+    const certs = entry.winners.map((w) => ({ name: w.name, award: entry.award, period: signed?.period ?? period, detail: w.detail }));
+    show(certs, signed ?? null, `${certificateTitle(entry.award)} certificate${certs.length > 1 ? "s" : ""}.pdf`);
+  }
+
+  const viewerEl = viewer && <FileViewer file={viewer} onClose={() => (URL.revokeObjectURL(viewer.url), setViewer(null))} />;
+  return { sets, reload, certificateFor, show, busy, error, viewerEl };
+}
+
+export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }: { entries: AwardEntry[]; period: string; defaultTitle: string; certs: ReturnType<typeof useAwardCertificates> }) {
+  const { currentUser, currentEmployee } = useHris();
+  const cfg = saeConfig();
+  const isHr = !!currentUser?.roles.includes("hr_admin");
+  const me = currentEmployee?.id;
+  const [preparing, setPreparing] = useState(false);
+  const [signing, setSigning] = useState<AwardSet | null>(null);
+  const [deleting, setDeleting] = useState<AwardSet | null>(null);
+  const { sets, reload, show, busy, error } = certs;
+  if (sets === null) return null; // not allowed, or the update isn't run yet
+
+  const status = (signedAt: string | null, who: string | null, role: string) => (
+    <span className={`inline-flex items-center gap-1 ${signedAt ? "text-[var(--status-good)]" : "text-amber-500"}`}>
+      {signedAt ? <CheckCircle2 size={12} /> : <Clock size={12} />} {who ?? role}: {signedAt ? `signed ${when(signedAt)}` : "to review & sign"}
+    </span>
+  );
+
+  return (
+    <div className="mb-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--gridline)]/10 p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
+        <ScrollText size={16} className="text-[var(--series-1)]" /> Award certificates
+        <span className="text-xs font-normal text-[var(--text-muted)]">— reviewed and signed once by the HR Manager and the {cfg.vcTitle}</span>
+        {isHr && (
+          <button onClick={() => setPreparing(true)} disabled={!entries.length} className="ml-auto flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 text-xs font-medium text-[var(--on-accent)] disabled:opacity-40">
+            <Signature size={13} /> Prepare certificates for signing
+          </button>
+        )}
+      </div>
+      {!sets.length && <div className="text-xs text-[var(--text-muted)]">{isHr ? "None yet. Prepare the certificates when the awards are final; then you and the " + cfg.vcTitle + " review and sign them once." : "None prepared yet."}</div>}
+      <div className="space-y-2">
+        {sets.map((s) => {
+          const mine = (me === s.hrId && !s.hrSignedAt) || (me === s.vcId && !s.vcSignedAt);
+          return (
+            <div key={s.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-xs ${mine ? "border-amber-400/60 bg-amber-400/10" : "border-[var(--border-hairline)] bg-[var(--surface-1)]"}`}>
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-[var(--text-primary)]">{s.title}</div>
+                <div className="text-[var(--text-muted)]">
+                  {s.awards.length} certificate{s.awards.length === 1 ? "" : "s"} · prepared {when(s.createdAt)}
+                </div>
+              </div>
+              <div className="flex flex-col">
+                {status(s.hrSignedAt, s.hrName, "HR Manager")}
+                {status(s.vcSignedAt, s.vcName, cfg.vcTitle)}
+              </div>
+              <div className="ml-auto flex flex-wrap gap-2">
+                {mine && (
+                  <button onClick={() => setSigning(s)} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 font-medium text-[var(--on-accent)]">
+                    <Signature size={13} /> Review &amp; sign
+                  </button>
+                )}
+                <button
+                  onClick={() => show(s.awards.map((a) => ({ name: a.name, award: a.award, period: s.period, detail: a.detail })), s, `${s.title} - certificates.pdf`)}
+                  disabled={busy}
+                  className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-40"
+                  title={s.hrSignedAt && s.vcSignedAt ? "All certificates, signed" : "All certificates — the signatures not given yet are left blank"}
+                >
+                  {busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} All certificates (PDF)
+                </button>
+                {isHr && (
+                  <button onClick={() => setDeleting(s)} className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--status-critical)]" aria-label="Delete">
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {error && <div className="mt-2 text-xs text-[var(--status-critical)]">{error}</div>}
+      {preparing && <PrepareModal entries={entries} period={period} defaultTitle={defaultTitle} onClose={() => setPreparing(false)} onDone={reload} />}
+      {signing && <SignModal set={signing} onClose={() => setSigning(null)} onDone={reload} />}
+      {deleting && (
+        <Modal open onClose={() => setDeleting(null)} title="Delete these certificates?">
+          <p className="mb-4 text-sm text-[var(--text-secondary)]">
+            &ldquo;{deleting.title}&rdquo; and its signatures will be deleted. You can prepare a corrected list after; it needs to be signed again.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setDeleting(null)} className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-sm text-[var(--text-secondary)]">
+              Cancel
+            </button>
+            <button onClick={() => deleteAwardSet(deleting).then(reload).finally(() => setDeleting(null))} className="flex items-center gap-1.5 rounded-lg bg-[var(--status-critical)] px-3 py-1.5 text-sm font-medium text-white">
+              <Trash2 size={14} /> Delete
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function PrepareModal({ entries, period, defaultTitle, onClose, onDone }: { entries: AwardEntry[]; period: string; defaultTitle: string; onClose: () => void; onDone: () => void }) {
+  const { employees } = useHris();
+  const cfg = saeConfig();
+  const vc = employees.find((e) => e.id === cfg.vcId);
+  const all: AwardSetItem[] = entries.flatMap((x) => x.winners.map((w) => ({ award: x.award, ...w })));
+  const key = (a: AwardSetItem) => `${a.award}|${a.employeeId}`;
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [title, setTitle] = useState(defaultTitle);
+  const [per, setPer] = useState(period);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = all.filter((a) => !off.has(key(a)));
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      await createAwardSet({ title: title.trim(), period: per.trim(), awards: chosen, vcId: cfg.vcId });
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't prepare the certificates.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inp = "w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-1)] px-3 py-2 text-sm";
+  return (
+    <Modal open wide onClose={() => !busy && onClose()} title="Prepare award certificates for signing">
+      <div className="space-y-3 text-sm">
+        <p className="text-xs text-[var(--text-secondary)]">
+          The certificates below are frozen as one list. You and {vc ? certName(vc) : `the ${cfg.vcTitle}`} ({cfg.vcTitle}) each review the list and sign it once; then every certificate prints with both e-signatures. Untick any you don&rsquo;t want to give.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Title</label>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={150} className={inp} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">On the certificates: &ldquo;for …&rdquo;</label>
+            <input value={per} onChange={(e) => setPer(e.target.value)} maxLength={60} placeholder="e.g. 2026" className={inp} />
+          </div>
+        </div>
+        <div className="max-h-[50vh] overflow-auto rounded-lg border border-[var(--border-hairline)]">
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 bg-[var(--surface-1)] text-left text-[var(--text-muted)]">
+              <tr className="border-b border-[var(--border-hairline)]">
+                <th className="px-2 py-2" />
+                <th className="px-2 py-2 font-medium">Award</th>
+                <th className="px-2 py-2 font-medium">Awardee</th>
+                <th className="px-2 py-2 font-medium">Basis</th>
+              </tr>
+            </thead>
+            <tbody>
+              {all.map((a) => (
+                <tr key={key(a)} className={`border-b border-[var(--gridline)] last:border-0 ${off.has(key(a)) ? "opacity-50" : ""}`}>
+                  <td className="px-2 py-1.5">
+                    <input
+                      type="checkbox"
+                      checked={!off.has(key(a))}
+                      onChange={(e) =>
+                        setOff((cur) => {
+                          const n = new Set(cur);
+                          if (e.target.checked) n.delete(key(a));
+                          else n.add(key(a));
+                          return n;
+                        })
+                      }
+                      aria-label={`Include ${a.name}, ${a.award}`}
+                    />
+                  </td>
+                  <td className="px-2 py-1.5 font-medium text-[var(--text-primary)]">{certificateTitle(a.award)}</td>
+                  <td className="px-2 py-1.5">{a.name}</td>
+                  <td className="px-2 py-1.5 text-[var(--text-muted)]">{a.detail ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {error && <div className="text-xs text-[var(--status-critical)]">{error}</div>}
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} disabled={busy} className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-sm text-[var(--text-secondary)]">
+            Cancel
+          </button>
+          <button onClick={create} disabled={busy || !chosen.length || !title.trim() || !per.trim()} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <ScrollText size={15} />} Prepare {chosen.length} certificate{chosen.length === 1 ? "" : "s"}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function SignModal({ set, onClose, onDone }: { set: AwardSet; onClose: () => void; onDone: () => void }) {
+  const { currentEmployee } = useHris();
+  const [hasSignature, setHasSignature] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function sign() {
+    if (!currentEmployee) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await signAwardSet(set, currentEmployee.id);
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't sign.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open wide onClose={() => !busy && onClose()} title={`Review & sign — ${set.title}`}>
+      <div className="space-y-3 text-sm">
+        <p className="text-xs text-[var(--text-secondary)]">
+          Review the {set.awards.length} certificates. Signing once puts your e-signature on all of them.
+        </p>
+        <div className="max-h-[50vh] overflow-auto rounded-lg border border-[var(--border-hairline)]">
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 bg-[var(--surface-1)] text-left text-[var(--text-muted)]">
+              <tr className="border-b border-[var(--border-hairline)]">
+                <th className="px-2 py-2 font-medium">Award</th>
+                <th className="px-2 py-2 font-medium">Awardee</th>
+                <th className="px-2 py-2 font-medium">Basis</th>
+              </tr>
+            </thead>
+            <tbody>
+              {set.awards.map((a, i) => (
+                <tr key={i} className="border-b border-[var(--gridline)] last:border-0">
+                  <td className="px-2 py-1.5 font-medium text-[var(--text-primary)]">{certificateTitle(a.award)}</td>
+                  <td className="px-2 py-1.5">{a.name}</td>
+                  <td className="px-2 py-1.5 text-[var(--text-muted)]">{a.detail ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <MySignature onChange={setHasSignature} />
+        {error && <div className="text-xs text-[var(--status-critical)]">{error}</div>}
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} disabled={busy} className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-sm text-[var(--text-secondary)]">
+            Cancel
+          </button>
+          <button onClick={sign} disabled={busy || !hasSignature} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <Signature size={15} />} Sign all {set.awards.length} certificates
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
