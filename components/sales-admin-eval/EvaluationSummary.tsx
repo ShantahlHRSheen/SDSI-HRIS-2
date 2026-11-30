@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Award, ChevronDown, ChevronRight, Download, Table2 } from "lucide-react";
 import { useHris } from "@/lib/store";
 import { departmentName } from "@/lib/helpers";
 import { awardLine, saePassMark, saeHeads, saeScores, saeStatusLabel, saeWeights, SAE_FORMS, SAE_PURPOSES, type SalesAdminEvaluation } from "@/lib/sales-admin-eval";
 import { saeConfig } from "./SalesAdminEval";
-import { TopPerformers } from "./TopPerformers";
-import { AttendanceAwards } from "./AttendanceAwards";
+import { performanceAwards, TopPerformers } from "./TopPerformers";
+import { AttendanceAwards, attendanceAwardEntries, type AttendanceAwardData } from "./AttendanceAwards";
+import { AwardCertificatesPanel, useAwardCertificates } from "./AwardCertificates";
+import { fetchAttendanceAwards } from "@/lib/sales-admin-eval";
 
 // The scores of every evaluation the signed-in person can see, as one table:
 // HR and Upper Management see all; Department Heads and supervisors see the
@@ -60,6 +62,25 @@ export function EvaluationSummary({ items }: { items: SalesAdminEvaluation[] }) 
   const anySales = shown.some((r) => r.w.sales > 0);
   // Top performers: by the filters (not the name search).
   const forTop = rows.filter((r) => (!purpose || r.e.purpose === purpose) && (!period || r.e.period === period) && (!dept || r.departmentId === dept));
+  // Attendance awards (HR / Upper Management) for the period's year.
+  const year = /^\d{4}$/.test(period.trim()) ? Number(period.trim()) : new Date().getFullYear();
+  const [attendance, setAttendance] = useState<AttendanceAwardData | null | undefined>(undefined);
+  useEffect(() => {
+    if (!seesAttendance) return;
+    let live = true;
+    fetchAttendanceAwards(year).then((d) => live && setAttendance(d));
+    return () => {
+      live = false;
+    };
+  }, [seesAttendance, year]);
+  // Award certificates (phase 101): every award's winners.
+  const certPeriod = period.trim() || String(year);
+  const certs = useAwardCertificates(certPeriod);
+  const certName = (id: string) => {
+    const e = employees.find((x) => x.id === id);
+    return e ? `${e.firstName}${e.middleName?.trim() ? ` ${e.middleName.trim().charAt(0).toUpperCase()}.` : ""} ${e.lastName}` : id;
+  };
+  const awardEntries = [...performanceAwards(forTop, purpose).entries, ...(attendance ? attendanceAwardEntries(attendance, certName) : [])];
   const completed = shown.filter((r) => r.done);
   const passed = completed.filter((r) => r.s.passed).length;
   const average = completed.length ? completed.reduce((t, r) => t + r.s.total, 0) / completed.length : 0;
@@ -139,8 +160,10 @@ export function EvaluationSummary({ items }: { items: SalesAdminEvaluation[] }) 
       {open && (
         <>
           <div className="mt-3" />
-          <TopPerformers rows={forTop} purpose={purpose} />
-          {seesAttendance && <AttendanceAwards year={/^\d{4}$/.test(period.trim()) ? Number(period.trim()) : new Date().getFullYear()} />}
+          <TopPerformers rows={forTop} purpose={purpose} onCertificate={seesAttendance ? certs.certificateFor : undefined} />
+          {seesAttendance && <AttendanceAwards year={year} data={attendance} onCertificate={certs.certificateFor} />}
+          {seesAttendance && <AwardCertificatesPanel entries={awardEntries} period={certPeriod} defaultTitle={`${purpose ? `${purpose} ` : ""}${certPeriod} awards`} certs={certs} />}
+          {certs.viewerEl}
           <div className="mb-3 flex flex-wrap gap-2 text-xs">
             {[
               ["Shown", String(shown.length)],

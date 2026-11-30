@@ -21,7 +21,8 @@ export interface CertificateAssets {
 }
 
 export interface CertificateOptions extends CertificateAssets {
-  signatories: { name: string; title: string }[];
+  // With `signature` (a PNG), the e-signature is placed over the name.
+  signatories: { name: string; title: string; signature?: Uint8Array | null }[];
 }
 
 // The fonts (SIL Open Font License, public/fonts) and the green logo.
@@ -102,6 +103,7 @@ export async function buildCertificatesPdf(certs: Certificate[], opts: Certifica
   const titleFont = title ?? (await doc.embedFont(StandardFonts.HelveticaBold));
   const nameFont = script ?? (await doc.embedFont(StandardFonts.TimesRomanBoldItalic));
   const logo = opts.logo ? await doc.embedPng(opts.logo).catch(() => null) : null;
+  const sigs = await Promise.all(opts.signatories.map((s) => (s.signature ? doc.embedPng(s.signature).catch(() => null) : Promise.resolve(null))));
   const W = 792, H = 612;
 
   const centered = (page: PDFPage, t: string, y: number, size: number, font: PDFFont, color = INK, maxW = 640) => {
@@ -196,6 +198,11 @@ export async function buildCertificatesPdf(certs: Certificate[], opts: Certifica
     slots.forEach((s, i) => {
       const cx = slots.length === 1 ? W / 2 : i === 0 ? W / 2 - 150 : W / 2 + 150;
       const lineY = 138;
+      const img = sigs[i];
+      if (img) {
+        const sc = Math.min(130 / img.width, 46 / img.height);
+        page.drawImage(img, { x: cx - (img.width * sc) / 2, y: lineY + 2, width: img.width * sc, height: img.height * sc });
+      }
       const n = clean(s.name.toUpperCase());
       page.drawText(n, { x: cx - sans.widthOfTextAtSize(n, 11) / 2, y: lineY + 8, size: 11, font: sans, color: INK });
       page.drawLine({ start: { x: cx - 85, y: lineY }, end: { x: cx + 85, y: lineY }, thickness: 0.8, color: INK });
