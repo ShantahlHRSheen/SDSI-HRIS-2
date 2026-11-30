@@ -12,6 +12,8 @@ export interface Certificate {
   period: string; // e.g. "2026" or "June 2026"
   // Optional detail for the wording, e.g. "an overall score of 97.95".
   detail?: string;
+  // A special award's own wording (phase 102), in place of the standard one.
+  wording?: string;
 }
 
 export interface CertificateAssets {
@@ -71,6 +73,8 @@ const REASON: Record<string, string> = {
 };
 
 export function certificateReason(c: Certificate): string {
+  const own = c.wording?.trim();
+  if (own) return /[.!?]$/.test(own) ? own : `${own}.`;
   const t = RANK[c.award]
     ? `${CORE} placed you ${RANK[c.award]} among all employees in the performance evaluation{detail}.`
     : (REASON[c.award] ?? `${CORE} have set you apart{detail}.`);

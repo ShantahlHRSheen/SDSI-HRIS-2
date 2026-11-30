@@ -9,6 +9,7 @@ import { saeConfig } from "./SalesAdminEval";
 import { performanceAwards, TopPerformers } from "./TopPerformers";
 import { AttendanceAwards, attendanceAwardEntries, type AttendanceAwardData } from "./AttendanceAwards";
 import { AwardCertificatesPanel, useAwardCertificates } from "./AwardCertificates";
+import { SpecialAwards, specialAwardEntries, useSpecialAwards, type AwardSuggestion } from "./SpecialAwards";
 import { fetchAttendanceAwards } from "@/lib/sales-admin-eval";
 
 // The scores of every evaluation the signed-in person can see, as one table:
@@ -80,7 +81,22 @@ export function EvaluationSummary({ items }: { items: SalesAdminEvaluation[] }) 
     const e = employees.find((x) => x.id === id);
     return e ? `${e.firstName}${e.middleName?.trim() ? ` ${e.middleName.trim().charAt(0).toUpperCase()}.` : ""} ${e.lastName}` : id;
   };
-  const awardEntries = [...performanceAwards(forTop, purpose).entries, ...(attendance ? attendanceAwardEntries(attendance, certName) : [])];
+  // Special awards (phase 102) for the period, and the awards suggested in the evaluations.
+  const special = useSpecialAwards();
+  const suggestions: AwardSuggestion[] = forTop.flatMap((r) =>
+    [
+      { p: r.e.hr, by: r.e.hrName || "HR" },
+      { p: r.e.head, by: r.e.headName || "Department Head" },
+      { p: r.e.head2, by: r.e.head2Name || "Department Head" },
+    ]
+      .filter((x) => x.p?.award?.trim())
+      .map((x) => ({ employeeId: r.e.employeeId, name: r.e.employeeName, award: x.p!.award!.trim(), justification: x.p?.awardJustification?.trim() ?? "", by: x.by })),
+  );
+  const awardEntries = [
+    ...performanceAwards(forTop, purpose).entries,
+    ...(attendance ? attendanceAwardEntries(attendance, certName) : []),
+    ...specialAwardEntries((special.list ?? []).filter((a) => a.period === certPeriod)),
+  ];
   const completed = shown.filter((r) => r.done);
   const passed = completed.filter((r) => r.s.passed).length;
   const average = completed.length ? completed.reduce((t, r) => t + r.s.total, 0) / completed.length : 0;
@@ -162,6 +178,7 @@ export function EvaluationSummary({ items }: { items: SalesAdminEvaluation[] }) 
           <div className="mt-3" />
           <TopPerformers rows={forTop} purpose={purpose} onCertificate={seesAttendance ? certs.certificateFor : undefined} />
           {seesAttendance && <AttendanceAwards year={year} data={attendance} onCertificate={certs.certificateFor} />}
+          {seesAttendance && <SpecialAwards list={special.list} period={certPeriod} suggestions={suggestions} onChanged={special.reload} onCertificate={certs.certificateFor} />}
           {seesAttendance && <AwardCertificatesPanel entries={awardEntries} period={certPeriod} defaultTitle={`${purpose ? `${purpose} ` : ""}${certPeriod} awards`} certs={certs} />}
           {certs.viewerEl}
           <div className="mb-3 flex flex-wrap gap-2 text-xs">

@@ -60,7 +60,7 @@ export function useAwardCertificates(period: string) {
   // One award card's certificate(s): signed when a set both signed has it.
   function certificateFor(entry: AwardEntry) {
     const signed = (sets ?? []).find((s) => s.hrSignedAt && s.vcSignedAt && entry.winners.every((w) => s.awards.some((a) => a.award === entry.award && a.employeeId === w.employeeId)));
-    const certs = entry.winners.map((w) => ({ name: w.name, award: entry.award, period: signed?.period ?? period, detail: w.detail }));
+    const certs = entry.winners.map((w) => ({ name: w.name, award: entry.award, period: signed?.period ?? period, detail: w.detail, wording: w.wording }));
     show(certs, signed ?? null, `${certificateTitle(entry.award)} certificate${certs.length > 1 ? "s" : ""}.pdf`);
   }
 
@@ -119,7 +119,7 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
                   </button>
                 )}
                 <button
-                  onClick={() => show(s.awards.map((a) => ({ name: a.name, award: a.award, period: s.period, detail: a.detail })), s, `${s.title} - certificates.pdf`)}
+                  onClick={() => show(s.awards.map((a) => ({ name: a.name, award: a.award, period: s.period, detail: a.detail, wording: a.wording })), s, `${s.title} - certificates.pdf`)}
                   disabled={busy}
                   className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-40"
                   title={s.hrSignedAt && s.vcSignedAt ? "All certificates, signed" : "All certificates — the signatures not given yet are left blank"}
@@ -232,7 +232,7 @@ function PrepareModal({ entries, period, defaultTitle, onClose, onDone }: { entr
                   </td>
                   <td className="px-2 py-1.5 font-medium text-[var(--text-primary)]">{certificateTitle(a.award)}</td>
                   <td className="px-2 py-1.5">{a.name}</td>
-                  <td className="px-2 py-1.5 text-[var(--text-muted)]">{a.detail ?? ""}</td>
+                  <td className="px-2 py-1.5 text-[var(--text-muted)]">{a.detail ?? a.description ?? ""}</td>
                 </tr>
               ))}
             </tbody>
@@ -293,7 +293,7 @@ function SignModal({ set, onClose, onDone }: { set: AwardSet; onClose: () => voi
                 <tr key={i} className="border-b border-[var(--gridline)] last:border-0">
                   <td className="px-2 py-1.5 font-medium text-[var(--text-primary)]">{certificateTitle(a.award)}</td>
                   <td className="px-2 py-1.5">{a.name}</td>
-                  <td className="px-2 py-1.5 text-[var(--text-muted)]">{a.detail ?? ""}</td>
+                  <td className="px-2 py-1.5 text-[var(--text-muted)]">{a.detail ?? a.description ?? ""}</td>
                 </tr>
               ))}
             </tbody>
