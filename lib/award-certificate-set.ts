@@ -10,6 +10,9 @@ export interface AwardWinner {
   employeeId: string;
   name: string;
   detail?: string; // e.g. "an overall score of 97.95"
+  // Special awards (phase 102): HR's description and the certificate's own wording.
+  description?: string;
+  wording?: string;
 }
 
 // One award and its winner(s) — what the award cards show.
@@ -51,7 +54,7 @@ const toSet = (r: Row): AwardSet => ({
   id: String(r.id),
   title: String(r.title ?? ""),
   period: String(r.period ?? ""),
-  awards: ((r.awards as Row[] | null) ?? []).map((a) => ({ award: String(a.award ?? ""), employeeId: String(a.employeeId ?? ""), name: String(a.name ?? ""), detail: a.detail ? String(a.detail) : undefined })),
+  awards: ((r.awards as Row[] | null) ?? []).map((a) => ({ award: String(a.award ?? ""), employeeId: String(a.employeeId ?? ""), name: String(a.name ?? ""), detail: a.detail ? String(a.detail) : undefined, description: a.description ? String(a.description) : undefined, wording: a.wording ? String(a.wording) : undefined })),
   createdAt: String(r.created_at ?? ""),
   hrId: (r.hr_id as string | null) ?? null,
   hrName: (r.hr_name as string | null) ?? null,
