@@ -1,61 +1,86 @@
-import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 
-// Award certificates (landscape letter), one page per awardee: the company
-// letterhead, the award, its wording, the date given and the two signatories.
+// Award certificates (landscape letter), one page per awardee, in the
+// company's certificate design: green and gold waves, the Shantahl logo, the
+// award in bold capitals, the awardee's name in script, the wording, and the
+// two signatories.
 
 export interface Certificate {
   name: string; // the awardee
   award: string; // e.g. "Employee of the Year"
-  year: string; // e.g. "2026"
+  period: string; // e.g. "2026" or "June 2026"
   // Optional detail for the wording, e.g. "an overall score of 97.95".
   detail?: string;
 }
 
-export interface CertificateOptions {
-  companyName: string;
-  letterhead: Uint8Array | null;
-  dateGiven: string; // YYYY-MM-DD
+export interface CertificateAssets {
+  logo: Uint8Array | null; // green logo on transparent
+  titleFont: Uint8Array | null; // bold condensed (Anton)
+  nameFont: Uint8Array | null; // script (Great Vibes)
+}
+
+export interface CertificateOptions extends CertificateAssets {
   signatories: { name: string; title: string }[];
 }
 
-// What each award is for ("…in recognition of …").
-const WORDING: Record<string, string> = {
-  "Top 1": "for ranking FIRST among all employees in the {year} performance evaluation{detail}, demonstrating outstanding dedication, excellence and commitment to the company's success.",
-  "Top 2": "for ranking SECOND among all employees in the {year} performance evaluation{detail}, demonstrating exceptional dedication and consistent excellence in their work.",
-  "Top 3": "for ranking THIRD among all employees in the {year} performance evaluation{detail}, demonstrating remarkable dedication and strong performance throughout the year.",
-  "Employee of the Year": "for achieving the highest overall performance evaluation for {year}{detail}, and for setting the standard of excellence, integrity and dedication for the entire company.",
-  "Employee of the Month": "for achieving the highest overall performance evaluation of the month{detail}, and for setting an excellent example for everyone.",
-  "Top Performer Award": "for achieving the highest overall performance evaluation{detail}, and for setting an excellent example for everyone.",
-  "Model Employee Award": "for exemplary conduct and the highest rating in Behavior in {year}{detail} — faithfully following company policies, showing professionalism and being a role model to colleagues.",
-  "Outstanding Performer Award": "for the highest rating in Job Performance in {year}{detail}, consistently delivering quality work and going beyond what is expected.",
-  "Top Seller Award": "for the highest sales performance in {year}{detail}, and for driving the company's growth through hard work and determination.",
-  "Excellent Communicator Award": "for communicating effectively and respectfully with superiors and colleagues throughout {year}, keeping everyone informed and working together.",
-  "On-Time Achiever Award": "for consistently finishing assigned tasks on time throughout {year}, showing excellent time management and reliability.",
-  "Productivity Champion Award": "for making the most of every working hour throughout {year}, showing outstanding productivity and focus.",
-  "Precision & Accuracy Award": "for consistently accurate and careful work throughout {year}, upholding the highest standards of quality.",
-  "Above and Beyond Award": "for going above and beyond in {year}, giving extra effort to meet and exceed targets.",
-  "Quota Crusher Award": "for consistently achieving the monthly quota throughout {year} through excellent work.",
-  "Goal Achiever Award": "for accomplishing all of the requirements throughout {year}, showing dedication and drive to achieve every goal.",
-  "Growth Mindset Award": "for an outstanding willingness to learn, improve and adapt to new processes and tools throughout {year}.",
-  "Leadership Excellence Award": "for outstanding leadership in {year} — leading, motivating and guiding the team toward the company's goals.",
-  "Sound Judgment Award": "for sound, timely and responsible decision-making throughout {year}.",
-  "Master Planner Award": "for excellent planning and organizing in {year}, setting clear plans, priorities and deadlines for the department.",
-  "People Developer Award": "for coaching, training and developing the people under them throughout {year}.",
-  "Bridge Builder Award": "for excellent communication and coordination with management, other departments and staff throughout {year}.",
-  "Results Champion Award": "for achieving the department's targets in {year} and taking full ownership of the results.",
-  "Best in Attendance Award": "for the highest attendance rate among all employees in {year}{detail}, showing exemplary commitment and reliability.",
-  "Most Punctual Award": "for being the most punctual employee in {year}{detail}, consistently reporting to work on time and setting an example of discipline.",
-  "Early Bird Award": "for consistently being the earliest to arrive at work in {year}{detail}, showing exceptional dedication and readiness to serve.",
-};
-
-export function certificateWording(c: Certificate): string {
-  const t = WORDING[c.award] ?? "in recognition of outstanding performance and valuable contribution to the company in {year}{detail}.";
-  return t.replace(/\{year\}/g, c.year).replace(/\{detail\}/g, c.detail ? `, with ${c.detail}` : "");
+// The fonts (SIL Open Font License, public/fonts) and the green logo.
+let assets: Promise<CertificateAssets> | null = null;
+export function loadCertificateAssets(): Promise<CertificateAssets> {
+  const get = (url: string) =>
+    fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((b) => (b ? new Uint8Array(b) : null))
+      .catch(() => null);
+  assets ??= Promise.all([get("/brand/shantahl-logo-green.png"), get("/fonts/Anton-Regular.ttf"), get("/fonts/GreatVibes-Regular.ttf")]).then(([logo, titleFont, nameFont]) => ({ logo, titleFont, nameFont }));
+  return assets;
 }
 
-const GOLD = rgb(0.72, 0.55, 0.18);
-const DARK = rgb(0.12, 0.14, 0.2);
-const MUTED = rgb(0.35, 0.37, 0.42);
+// The title on the certificate.
+export const certificateTitle = (award: string) => (/^Top [123]$/.test(award) ? `${award} Performer` : award);
+
+const RANK: Record<string, string> = { "Top 1": "FIRST", "Top 2": "SECOND", "Top 3": "THIRD" };
+const CORE = "Your commitment to excellence, consistent demonstration of the Company's core values, and exemplary work performance";
+
+// Why each award was given ({detail} → ", with an overall score of 97.95").
+const REASON: Record<string, string> = {
+  "Employee of the Year": `${CORE} earned you the highest overall performance evaluation for the year{detail}.`,
+  "Employee of the Month": `${CORE} earned you the highest overall performance evaluation for the month{detail}.`,
+  "Top Performer Award": `${CORE} earned you the highest overall performance evaluation{detail}.`,
+  "Model Employee Award": "Your exemplary conduct, faithful observance of the Company's policies, and professionalism earned you the highest rating in Behavior{detail}.",
+  "Outstanding Performer Award": "Your consistently excellent work, going beyond what is expected, earned you the highest rating in Job Performance{detail}.",
+  "Top Seller Award": "Your hard work and determination delivered the highest sales performance{detail}, driving the Company's growth.",
+  "Excellent Communicator Award": "Your effective and respectful communication with your superiors and colleagues earned you the highest rating in Communication{detail}.",
+  "On-Time Achiever Award": "Your reliability in finishing every assigned task on time earned you the highest rating in Time Management{detail}.",
+  "Productivity Champion Award": "Your focus in making the most of every working hour earned you the highest rating in Productivity{detail}.",
+  "Precision & Accuracy Award": "Your careful and accurate work earned you the highest rating in Accuracy of Works{detail}.",
+  "Above and Beyond Award": "Your extra effort to meet and exceed every target earned you the highest rating in Extra Effort{detail}.",
+  "Quota Crusher Award": "Your consistent achievement of the monthly quota earned you the highest rating in Quality of Work Done{detail}.",
+  "Goal Achiever Award": "Your drive in accomplishing all of the requirements earned you the highest rating in Accomplishment{detail}.",
+  "Growth Mindset Award": "Your willingness to learn, improve and adapt to new processes and tools earned you the highest rating in Learning and Growth{detail}.",
+  "Leadership Excellence Award": "Your leadership in motivating and guiding your team toward the Company's goals earned you the highest rating in Leadership{detail}.",
+  "Sound Judgment Award": "Your sound, timely and responsible decisions earned you the highest rating in Decision Making{detail}.",
+  "Master Planner Award": "Your clear plans, priorities and deadlines for your department earned you the highest rating in Planning and Organizing{detail}.",
+  "People Developer Award": "Your coaching, training and development of the people under you earned you the highest rating in Developing People{detail}.",
+  "Bridge Builder Award": "Your excellent communication and coordination with management, other departments and staff earned you the highest rating in Communication and Coordination{detail}.",
+  "Results Champion Award": "Your achievement of your department's targets and full ownership of the results earned you the highest rating in Accountability for Results{detail}.",
+  "Best in Attendance Award": "Your exemplary commitment and reliability gave you the highest attendance rate among all employees{detail}.",
+  "Most Punctual Award": "You had the fewest lates among all employees{detail}, consistently reporting to work on time and setting an example of discipline for everyone.",
+  "Early Bird Award": "You were consistently the earliest to arrive at work{detail}, showing exceptional dedication and readiness to serve.",
+};
+
+export function certificateReason(c: Certificate): string {
+  const t = RANK[c.award]
+    ? `${CORE} placed you ${RANK[c.award]} among all employees in the performance evaluation{detail}.`
+    : (REASON[c.award] ?? `${CORE} have set you apart{detail}.`);
+  return t.replace(/\{detail\}/g, c.detail ? `, with ${c.detail}` : "");
+}
+
+const GREEN = rgb(0.13, 0.52, 0.22);
+const DARK_GREEN = rgb(0.04, 0.36, 0.15);
+const GOLD = rgb(0.93, 0.76, 0.33);
+const CREAM = rgb(0.96, 0.93, 0.8);
+const INK = rgb(0.1, 0.1, 0.1);
 
 const clean = (t: string) =>
   t
@@ -64,108 +89,118 @@ const clean = (t: string) =>
     .replace(/[–—]/g, "-")
     .replace(/[^\x20-\x7E\xA0-\xFF]/g, "");
 
-function ordinal(n: number): string {
-  const s = ["th", "st", "nd", "rd"], v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}
-
-function wrap(font: PDFFont, text: string, size: number, maxW: number): string[] {
-  const out: string[] = [];
-  let line = "";
-  for (const word of clean(text).split(/\s+/)) {
-    const next = line ? `${line} ${word}` : word;
-    if (line && font.widthOfTextAtSize(next, size) > maxW) {
-      out.push(line);
-      line = word;
-    } else line = next;
-  }
-  if (line) out.push(line);
-  return out;
-}
+type Seg = { t: string; bold?: boolean };
 
 export async function buildCertificatesPdf(certs: Certificate[], opts: CertificateOptions): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.setTitle(certs.length === 1 ? `${certs[0].award} - ${certs[0].name}` : "Award certificates");
-  const serif = await doc.embedFont(StandardFonts.TimesRoman);
-  const serifBold = await doc.embedFont(StandardFonts.TimesRomanBold);
-  const serifItalic = await doc.embedFont(StandardFonts.TimesRomanItalic);
-  const serifBoldItalic = await doc.embedFont(StandardFonts.TimesRomanBoldItalic);
-  const sans = await doc.embedFont(StandardFonts.HelveticaBold);
-  const banner = opts.letterhead ? await doc.embedPng(opts.letterhead).catch(() => null) : null;
+  doc.registerFontkit(fontkit);
+  doc.setTitle(certs.length === 1 ? `${certificateTitle(certs[0].award)} - ${certs[0].name}` : "Award certificates");
+  const sans = await doc.embedFont(StandardFonts.Helvetica);
+  const sansBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const title = opts.titleFont ? await doc.embedFont(opts.titleFont, { subset: true }).catch(() => null) : null;
+  const script = opts.nameFont ? await doc.embedFont(opts.nameFont, { subset: true }).catch(() => null) : null;
+  const titleFont = title ?? (await doc.embedFont(StandardFonts.HelveticaBold));
+  const nameFont = script ?? (await doc.embedFont(StandardFonts.TimesRomanBoldItalic));
+  const logo = opts.logo ? await doc.embedPng(opts.logo).catch(() => null) : null;
   const W = 792, H = 612;
-  const d = new Date(`${opts.dateGiven}T00:00:00Z`);
-  const given = `Given this ${ordinal(d.getUTCDate())} day of ${d.toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })} ${d.getUTCFullYear()}.`;
 
-  const center = (page: PDFPage, t: string, y: number, size: number, font: PDFFont, color = DARK, spacing = 0) => {
+  const centered = (page: PDFPage, t: string, y: number, size: number, font: PDFFont, color = INK, maxW = 640) => {
     const s = clean(t);
     let sz = size;
-    const width = (x: number) => font.widthOfTextAtSize(s, x) + spacing * Math.max(s.length - 1, 0);
-    while (sz > 8 && width(sz) > W - 160) sz -= 0.5;
-    if (!spacing) {
-      page.drawText(s, { x: (W - width(sz)) / 2, y, size: sz, font, color });
-      return;
+    while (sz > 8 && font.widthOfTextAtSize(s, sz) > maxW) sz -= 0.5;
+    page.drawText(s, { x: (W - font.widthOfTextAtSize(s, sz)) / 2, y, size: sz, font, color });
+  };
+  // A centered paragraph with bold parts; returns the y below it.
+  const paragraph = (page: PDFPage, segs: Seg[], y: number, size: number, maxW: number, lead: number): number => {
+    const words = segs.flatMap((sg) => clean(sg.t).split(/\s+/).filter(Boolean).map((w) => ({ w, f: sg.bold ? sansBold : sans })));
+    const lines: (typeof words)[] = [];
+    let cur: typeof words = [];
+    const width = (ws: typeof words) => ws.reduce((t, x, i) => t + x.f.widthOfTextAtSize(x.w, size) + (i ? sans.widthOfTextAtSize(" ", size) : 0), 0);
+    for (const w of words) {
+      if (cur.length && width([...cur, w]) > maxW) {
+        lines.push(cur);
+        cur = [w];
+      } else cur.push(w);
     }
-    let x = (W - width(sz)) / 2;
-    for (const ch of s) {
-      page.drawText(ch, { x, y, size: sz, font, color });
-      x += font.widthOfTextAtSize(ch, sz) + spacing;
+    if (cur.length) lines.push(cur);
+    for (const ln of lines) {
+      let x = (W - width(ln)) / 2;
+      // Runs of words in the same font, drawn as one text each.
+      const runs: { t: string; f: PDFFont }[] = [];
+      for (const w of ln) {
+        const last = runs[runs.length - 1];
+        if (last && last.f === w.f) last.t += ` ${w.w}`;
+        else runs.push({ t: w.w, f: w.f });
+      }
+      for (const [i, r] of runs.entries()) {
+        if (i) x += sans.widthOfTextAtSize(" ", size);
+        page.drawText(r.t, { x, y, size, font: r.f, color: INK });
+        x += r.f.widthOfTextAtSize(r.t, size);
+      }
+      y -= lead;
     }
+    return y;
   };
 
   for (const c of certs) {
     const page = doc.addPage([W, H]);
-    // Borders: a thick gold frame, a thin inner line, and corner diamonds.
-    page.drawRectangle({ x: 18, y: 18, width: W - 36, height: H - 36, borderColor: GOLD, borderWidth: 5 });
-    page.drawRectangle({ x: 30, y: 30, width: W - 60, height: H - 60, borderColor: GOLD, borderWidth: 0.8 });
-    for (const [cx, cy] of [[30, 30], [W - 30, 30], [30, H - 30], [W - 30, H - 30]])
-      page.drawRectangle({ x: cx, y: cy - 8, width: 11, height: 11, color: GOLD, rotate: degrees(45) });
+    const svg = (d: string, color = GREEN) => page.drawSvgPath(d, { x: 0, y: H, color, borderWidth: 0 });
+    const line = (d: string, color = GOLD, w = 3) => page.drawSvgPath(d, { x: 0, y: H, borderColor: color, borderWidth: w });
 
+    // Thin gold frame, under the waves.
+    page.drawRectangle({ x: 34, y: 30, width: W - 68, height: H - 60, borderColor: GOLD, borderWidth: 1.2 });
+
+    // Top-left waves.
+    svg("M0,0 L360,0 C250,34 130,86 0,170 Z", CREAM);
+    line("M0,140 C120,74 240,30 330,0", GOLD, 4);
+    svg("M0,0 L290,0 C190,26 95,64 0,118 Z", GREEN);
+    svg("M0,0 L205,0 C135,18 65,44 0,80 Z", DARK_GREEN);
+    // Top-right waves.
+    svg("M792,0 L430,0 C560,22 690,40 792,96 Z", CREAM);
+    line("M470,0 C600,24 710,44 792,86", GOLD, 4);
+    svg("M792,0 L520,0 C620,18 715,30 792,62 Z", GREEN);
+    // Bottom waves.
+    svg("M0,612 L0,548 C210,600 440,556 792,505 L792,612 Z", CREAM);
+    line("M0,566 C230,612 460,566 792,528", GOLD, 4);
+    svg("M0,612 L0,585 C240,622 470,580 792,548 L792,612 Z", GREEN);
+    svg("M300,612 C470,590 640,572 792,566 L792,612 Z", DARK_GREEN);
+
+    // Logo.
     let y = H - 48;
-    if (banner) {
-      const bw = 380;
-      const bh = (banner.height / banner.width) * bw;
-      page.drawImage(banner, { x: (W - bw) / 2, y: y - bh, width: bw, height: bh });
-      y -= bh + 34;
+    if (logo) {
+      const lw = 190;
+      const lh = (logo.height / logo.width) * lw;
+      page.drawImage(logo, { x: (W - lw) / 2, y: y - lh, width: lw, height: lh });
+      y -= lh + 52;
     } else {
-      center(page, opts.companyName.toUpperCase(), y - 14, 14, sans, MUTED, 1.5);
-      y -= 44;
+      centered(page, "Shantahl Direct Sales Inc.", y - 30, 26, nameFont, GREEN);
+      y -= 80;
     }
-    center(page, "CERTIFICATE", y - 34, 44, serifBold, DARK, 6);
-    center(page, "OF RECOGNITION", y - 60, 15, sans, GOLD, 4);
-    y -= 100;
-    center(page, "This certificate is proudly presented to", y, 14, serifItalic, MUTED);
-    y -= 48;
-    center(page, c.name, y, 38, serifBoldItalic, DARK);
-    page.drawLine({ start: { x: W / 2 - 220, y: y - 10 }, end: { x: W / 2 + 220, y: y - 10 }, thickness: 0.8, color: GOLD });
-    y -= 46;
-    center(page, c.award.toUpperCase(), y, 24, serifBold, GOLD, 1.5);
+    centered(page, certificateTitle(c.award).toUpperCase(), y, 44, titleFont, INK, 620);
     y -= 28;
-    for (const ln of wrap(serif, certificateWording(c), 13, 560)) {
-      center(page, ln, y, 13, serif, DARK);
-      y -= 18;
-    }
-    y -= 8;
-    center(page, given, y, 12, serifItalic, MUTED);
+    centered(page, "Is Proudly Presented To", y, 11, sans);
+    y -= 56;
+    // The script runs words together: wider spaces between them.
+    centered(page, c.name.trim().split(/\s+/).join("   "), y, 52, nameFont, INK, 600);
+    y -= 38;
+    y = paragraph(page, [{ t: "in recognition of your outstanding performance, dedication, professionalism, and valuable contributions to the Company." }], y, 10.5, 620, 16);
+    y -= 10;
+    y = paragraph(page, [{ t: certificateReason(c) }, { t: " This has earned you the distinction of " }, { t: certificateTitle(c.award), bold: true }, { t: " for " }, { t: `${c.period.toUpperCase()}.`, bold: true }], y, 10.5, 560, 16);
+    y -= 10;
+    y = paragraph(page, [{ t: "Your hard work and positive attitude inspire others and contribute significantly to the continued success of our organization." }], y, 10.5, 560, 16);
+    y -= 10;
+    paragraph(page, [{ t: "Congratulations, and thank you for your exceptional service!" }], y, 10.5, 560, 16);
 
-    // Seal between the signatures.
-    const sx = W / 2, sy = 112;
-    page.drawCircle({ x: sx, y: sy, size: 34, color: GOLD });
-    page.drawCircle({ x: sx, y: sy, size: 29, borderColor: rgb(1, 1, 1), borderWidth: 1 });
-    const yr = clean(c.year);
-    page.drawText(yr, { x: sx - sans.widthOfTextAtSize(yr, 13) / 2, y: sy - 5, size: 13, font: sans, color: rgb(1, 1, 1) });
-    const aw = "AWARD";
-    page.drawText(aw, { x: sx - sans.widthOfTextAtSize(aw, 6.5) / 2, y: sy + 10, size: 6.5, font: sans, color: rgb(1, 1, 1) });
-
-    // Signatories, left and right of the seal.
+    // Signatories: name over the line, title (bold) under it.
     const slots = opts.signatories.slice(0, 2);
     slots.forEach((s, i) => {
-      const cx = slots.length === 1 ? W / 2 : i === 0 ? 215 : W - 215;
-      const lineY = 112;
-      page.drawLine({ start: { x: cx - 110, y: lineY }, end: { x: cx + 110, y: lineY }, thickness: 0.8, color: DARK });
+      const cx = slots.length === 1 ? W / 2 : i === 0 ? W / 2 - 150 : W / 2 + 150;
+      const lineY = 138;
       const n = clean(s.name.toUpperCase());
-      page.drawText(n, { x: cx - serifBold.widthOfTextAtSize(n, 12) / 2, y: lineY - 15, size: 12, font: serifBold, color: DARK });
-      const t = clean(s.title);
-      page.drawText(t, { x: cx - serifItalic.widthOfTextAtSize(t, 11) / 2, y: lineY - 29, size: 11, font: serifItalic, color: MUTED });
+      page.drawText(n, { x: cx - sans.widthOfTextAtSize(n, 11) / 2, y: lineY + 8, size: 11, font: sans, color: INK });
+      page.drawLine({ start: { x: cx - 85, y: lineY }, end: { x: cx + 85, y: lineY }, thickness: 0.8, color: INK });
+      const t = clean(s.title.toUpperCase());
+      page.drawText(t, { x: cx - sansBold.widthOfTextAtSize(t, 11) / 2, y: lineY - 17, size: 11, font: sansBold, color: INK });
     });
   }
   return doc.save();
