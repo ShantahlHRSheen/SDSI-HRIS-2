@@ -188,9 +188,7 @@ export async function buildCertificatesPdf(certs: Certificate[], opts: Certifica
     y -= 56;
     // The script runs words together: wider spaces between them.
     centered(page, c.name.trim().split(/\s+/).join("   "), y, 52, nameFont, INK, 600);
-    y -= 38;
-    y = paragraph(page, [{ t: "in recognition of your outstanding performance, dedication, professionalism, and valuable contributions to the Company." }], y, 10.5, 620, 16);
-    y -= 10;
+    y -= 42;
     y = paragraph(page, [{ t: certificateReason(c) }, { t: " This has earned you the distinction of " }, { t: certificateTitle(c.award), bold: true }, { t: " for " }, { t: `${c.period.toUpperCase()}.`, bold: true }], y, 10.5, 560, 16);
     y -= 10;
     y = paragraph(page, [{ t: "Your hard work and positive attitude inspire others and contribute significantly to the continued success of our organization." }], y, 10.5, 560, 16);

@@ -199,7 +199,7 @@ function SpecialAwardModal({ initial, suggestions, onClose, onSaved }: { initial
             className={inp}
           />
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-            It goes after &ldquo;in recognition of your outstanding performance…&rdquo;, followed by &ldquo;This has earned you the distinction of <b>{award || "the award"}</b> for <b>{(period || "the period").toUpperCase()}</b>.&rdquo;
+            It goes under the name, followed by &ldquo;This has earned you the distinction of <b>{award || "the award"}</b> for <b>{(period || "the period").toUpperCase()}</b>.&rdquo;
           </p>
         </div>
         {preview && (
