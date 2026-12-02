@@ -8,6 +8,7 @@ import { FileViewer, type ViewerFile } from "@/components/FileViewer";
 import { MySignature } from "@/components/leave/LeaveApplication";
 import { positionTitle } from "@/lib/helpers";
 import { buildCertificatesPdf, certificateTitle, loadCertificateAssets, type Certificate } from "@/lib/award-certificate";
+import { properName } from "@/lib/proper-name";
 import { awardSetSignatures, certificateVerify, createAwardSet, deleteAwardSet, fetchAwardSets, signAwardSet, type AwardEntry, type AwardSet, type AwardSetItem } from "@/lib/award-certificate-set";
 import type { Employee } from "@/lib/types";
 import { saeConfig } from "./SalesAdminEval";
@@ -234,7 +235,7 @@ function PrepareModal({ entries, period, defaultTitle, onClose, onDone }: { entr
                     />
                   </td>
                   <td className="px-2 py-1.5 font-medium text-[var(--text-primary)]">{certificateTitle(a.award)}</td>
-                  <td className="px-2 py-1.5">{a.name}</td>
+                  <td className="px-2 py-1.5">{properName(a.name)}</td>
                   <td className="px-2 py-1.5 text-[var(--text-muted)]">{a.detail ?? a.description ?? ""}</td>
                 </tr>
               ))}
@@ -295,7 +296,7 @@ function SignModal({ set, onClose, onDone }: { set: AwardSet; onClose: () => voi
               {set.awards.map((a, i) => (
                 <tr key={i} className="border-b border-[var(--gridline)] last:border-0">
                   <td className="px-2 py-1.5 font-medium text-[var(--text-primary)]">{certificateTitle(a.award)}</td>
-                  <td className="px-2 py-1.5">{a.name}</td>
+                  <td className="px-2 py-1.5">{properName(a.name)}</td>
                   <td className="px-2 py-1.5 text-[var(--text-muted)]">{a.detail ?? a.description ?? ""}</td>
                 </tr>
               ))}
