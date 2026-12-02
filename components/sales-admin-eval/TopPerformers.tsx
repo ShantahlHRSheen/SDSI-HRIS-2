@@ -108,7 +108,8 @@ export function performanceAwards(rows: TopRow[], purpose: string, group: AwardG
     add("job", names.job, "Highest in Job Performance", best(done, (r) => (r.w.job ? (r.s.job / r.w.job) * 100 : null)), (_, r) => `${fmt(r.s.job)} / ${r.w.job}`, (r) => `a Job Performance score of ${fmt(r.s.job)} out of ${r.w.job}`, true);
     if (done.some((r) => r.w.sales > 0)) add("sales", CATEGORY_AWARDS.sales, "Highest in Sales", best(done, (r) => (r.w.sales ? r.s.sales : null)), (v) => `${fmt(v)} / 80`, (r) => `a Sales score of ${fmt(r.s.sales)} out of 80`);
     // Each KPI the shown evaluations use.
-    for (const kra of Object.keys(KPI_AWARDS).filter((x) => MANAGER_KRAS.has(x) === mgr)) {
+    // Managers: only the three awards above (no KPI awards).
+    for (const kra of mgr ? [] : Object.keys(KPI_AWARDS).filter((x) => !MANAGER_KRAS.has(x))) {
       const b = best(done, (r) => kpiRating(r, kra));
       const v = b ? Math.round(b.v * 100) / 100 : 0;
       add(`kpi-${kra}`, KPI_AWARDS[kra], kra, b, () => `${v} / 3`, () => (v === 3 ? "a perfect rating of 3 out of 3" : `a rating of ${v} out of 3`));
