@@ -92,9 +92,14 @@ export function EvaluationSummary({ items }: { items: SalesAdminEvaluation[] }) 
       .filter((x) => x.p?.award?.trim())
       .map((x) => ({ employeeId: r.e.employeeId, name: r.e.employeeName, award: x.p!.award!.trim(), justification: x.p?.awardJustification?.trim() ?? "", by: x.by })),
   );
+  // Managers (Managerial form) get their own awards — and aren't in the
+  // other employees' attendance awards.
+  const managerIds = new Set(items.filter((e) => e.form === "managerial").map((e) => e.employeeId));
+  const staffAttendance = attendance ? { ...attendance, employees: attendance.employees.filter((x) => !managerIds.has(x.employeeId)) } : attendance;
   const awardEntries = [
     ...performanceAwards(forTop, purpose).entries,
-    ...(attendance ? attendanceAwardEntries(attendance, certName) : []),
+    ...performanceAwards(forTop, purpose, "managerial").entries,
+    ...(staffAttendance ? attendanceAwardEntries(staffAttendance, certName) : []),
     ...specialAwardEntries((special.list ?? []).filter((a) => a.period === certPeriod)),
   ];
   const completed = shown.filter((r) => r.done);
@@ -177,7 +182,8 @@ export function EvaluationSummary({ items }: { items: SalesAdminEvaluation[] }) 
         <>
           <div className="mt-3" />
           <TopPerformers rows={forTop} purpose={purpose} onCertificate={seesAttendance ? certs.certificateFor : undefined} />
-          {seesAttendance && <AttendanceAwards year={year} data={attendance} onCertificate={certs.certificateFor} />}
+          <TopPerformers group="managerial" rows={forTop} purpose={purpose} onCertificate={seesAttendance ? certs.certificateFor : undefined} />
+          {seesAttendance && <AttendanceAwards year={year} data={staffAttendance} onCertificate={certs.certificateFor} />}
           {seesAttendance && <SpecialAwards list={special.list} period={certPeriod} suggestions={suggestions} onChanged={special.reload} onCertificate={certs.certificateFor} />}
           {seesAttendance && <AwardCertificatesPanel entries={awardEntries} period={certPeriod} defaultTitle={`${purpose ? `${purpose} ` : ""}${certPeriod} awards`} certs={certs} />}
           {certs.viewerEl}

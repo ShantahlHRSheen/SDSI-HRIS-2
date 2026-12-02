@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, Crown, Medal, ScrollText, Trophy } from "lucide-react";
+import { Award, Briefcase, Crown, Medal, ScrollText, Trophy } from "lucide-react";
 import type { AwardEntry } from "@/lib/award-certificate-set";
 import { jobItems, saeHeads, type SaeScores, type SalesAdminEvaluation } from "@/lib/sales-admin-eval";
 
@@ -31,6 +31,16 @@ export const CATEGORY_AWARDS = {
   job: "Outstanding Performer Award",
   overall: { "Year-end Evaluation": "Employee of the Year", "Monthly Evaluation": "Employee of the Month", default: "Top Performer Award" } as Record<string, string>,
 };
+
+// Managers (the Managerial evaluation form, phase 99) have their own awards,
+// apart from the other employees'.
+export const MANAGER_AWARDS = {
+  behavior: "Model Leader Award",
+  job: "Outstanding Manager Award",
+  overall: { "Year-end Evaluation": "Manager of the Year", "Monthly Evaluation": "Manager of the Month", default: "Top Manager Award" } as Record<string, string>,
+};
+const MANAGER_KRAS = new Set(["Leadership", "Decision making", "Planning and organizing", "Developing people", "Communication and coordination", "Accountability for results"]);
+export type AwardGroup = "staff" | "managerial";
 
 export interface TopRow {
   e: SalesAdminEvaluation;
@@ -78,24 +88,27 @@ function kpiRating(r: TopRow, kra: string): number | null {
 
 // The awards among the completed evaluations: Top 1–3, the category winners
 // and each KPI's — for the cards and the certificates.
-export function performanceAwards(rows: TopRow[], purpose: string) {
-  const done = rows.filter((r) => r.e.status === "done");
+export function performanceAwards(rows: TopRow[], purpose: string, group: AwardGroup = "staff") {
+  const mgr = group === "managerial";
+  const done = rows.filter((r) => r.e.status === "done" && (r.e.form === "managerial") === mgr);
+  const names = mgr ? MANAGER_AWARDS : CATEGORY_AWARDS;
+  const k = (key: string) => (mgr ? `mgr-${key}` : key);
   const picks: Pick[] = [];
   // The overall award's name follows the evaluations shown (all Year-end: Employee of the Year).
   const purposes = new Set(done.map((r) => r.e.purpose));
-  const overallName = CATEGORY_AWARDS.overall[purpose || (purposes.size === 1 ? [...purposes][0] : "")] ?? CATEGORY_AWARDS.overall.default;
+  const overallName = names.overall[purpose || (purposes.size === 1 ? [...purposes][0] : "")] ?? names.overall.default;
   const add = (key: string, award: string, what: string, b: ReturnType<typeof best>, score: (v: number, r: TopRow) => string, detail: (r: TopRow) => string, big = false) => {
-    if (b) picks.push({ key, award, what, winners: b.winners, score: score(b.v, b.winners[0]), big, detail });
+    if (b) picks.push({ key: k(key), award, what, winners: b.winners, score: score(b.v, b.winners[0]), big, detail });
   };
   const overallDetail = (r: TopRow) => `an overall score of ${fmt(r.s.total)}`;
   // Category winners (as % of each form's weight, so both forms compare).
   if (done.length) {
     add("overall", overallName, "Highest overall score", best(done, (r) => r.s.total), (v) => `${fmt(v)} / 100`, overallDetail, true);
-    add("behavior", CATEGORY_AWARDS.behavior, "Highest in Behavior", best(done, (r) => (r.w.behavior ? (r.s.behavior / r.w.behavior) * 100 : null)), (_, r) => `${fmt(r.s.behavior)} / ${r.w.behavior}`, (r) => `a Behavior score of ${fmt(r.s.behavior)} out of ${r.w.behavior}`, true);
-    add("job", CATEGORY_AWARDS.job, "Highest in Job Performance", best(done, (r) => (r.w.job ? (r.s.job / r.w.job) * 100 : null)), (_, r) => `${fmt(r.s.job)} / ${r.w.job}`, (r) => `a Job Performance score of ${fmt(r.s.job)} out of ${r.w.job}`, true);
+    add("behavior", names.behavior, "Highest in Behavior", best(done, (r) => (r.w.behavior ? (r.s.behavior / r.w.behavior) * 100 : null)), (_, r) => `${fmt(r.s.behavior)} / ${r.w.behavior}`, (r) => `a Behavior score of ${fmt(r.s.behavior)} out of ${r.w.behavior}`, true);
+    add("job", names.job, "Highest in Job Performance", best(done, (r) => (r.w.job ? (r.s.job / r.w.job) * 100 : null)), (_, r) => `${fmt(r.s.job)} / ${r.w.job}`, (r) => `a Job Performance score of ${fmt(r.s.job)} out of ${r.w.job}`, true);
     if (done.some((r) => r.w.sales > 0)) add("sales", CATEGORY_AWARDS.sales, "Highest in Sales", best(done, (r) => (r.w.sales ? r.s.sales : null)), (v) => `${fmt(v)} / 80`, (r) => `a Sales score of ${fmt(r.s.sales)} out of 80`);
     // Each KPI the shown evaluations use.
-    for (const kra of Object.keys(KPI_AWARDS)) {
+    for (const kra of Object.keys(KPI_AWARDS).filter((x) => MANAGER_KRAS.has(x) === mgr)) {
       const b = best(done, (r) => kpiRating(r, kra));
       const v = b ? Math.round(b.v * 100) / 100 : 0;
       add(`kpi-${kra}`, KPI_AWARDS[kra], kra, b, () => `${v} / 3`, () => (v === 3 ? "a perfect rating of 3 out of 3" : `a rating of ${v} out of 3`));
@@ -108,7 +121,8 @@ export function performanceAwards(rows: TopRow[], purpose: string) {
     const cur = bestOf.get(r.e.employeeId);
     if (!cur || r.s.total > cur.s.total) bestOf.set(r.e.employeeId, r);
   }
-  const levels = [...new Set([...bestOf.values()].map((r) => Math.round(r.s.total * 100) / 100))].sort((a, b) => b - a).slice(0, 3);
+  // (Top 1–3: the other employees only.)
+  const levels = mgr ? [] : [...new Set([...bestOf.values()].map((r) => Math.round(r.s.total * 100) / 100))].sort((a, b) => b - a).slice(0, 3);
   const podium = levels.map((lv) => [...bestOf.values()].filter((r) => Math.round(r.s.total * 100) / 100 === lv).sort((a, b) => a.e.employeeName.localeCompare(b.e.employeeName)));
   const winner = (r: TopRow, detail: string) => ({ employeeId: r.e.employeeId, name: r.e.employeeName, detail });
   const entries: AwardEntry[] = [
@@ -127,8 +141,8 @@ export function CertButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-export function TopPerformers({ rows, purpose, onCertificate }: { rows: TopRow[]; purpose: string; onCertificate?: (entry: AwardEntry) => void }) {
-  const { done, picks, podium, entries } = performanceAwards(rows, purpose);
+export function TopPerformers({ rows, purpose, onCertificate, group = "staff" }: { rows: TopRow[]; purpose: string; onCertificate?: (entry: AwardEntry) => void; group?: AwardGroup }) {
+  const { done, picks, podium, entries } = performanceAwards(rows, purpose, group);
   if (!done.length) return null;
   const entryOf = (key: string) => entries.find((x) => x.key === key);
   const medal = ["text-amber-400", "text-slate-300", "text-orange-400"];
@@ -166,8 +180,17 @@ export function TopPerformers({ rows, purpose, onCertificate }: { rows: TopRow[]
   return (
     <div className="mb-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--gridline)]/10 p-3">
       <div className="mb-2 flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
-        <Trophy size={16} className="text-amber-400" /> Top performers &amp; suggested awards
-        <span className="text-xs font-normal text-[var(--text-muted)]">— among the {done.length} completed evaluation{done.length === 1 ? "" : "s"} shown</span>
+        {group === "managerial" ? (
+          <>
+            <Briefcase size={16} className="text-amber-400" /> Managerial awards
+            <span className="text-xs font-normal text-[var(--text-muted)]">— among the {done.length} completed managerial evaluation{done.length === 1 ? "" : "s"} shown</span>
+          </>
+        ) : (
+          <>
+            <Trophy size={16} className="text-amber-400" /> Top performers &amp; suggested awards
+            <span className="text-xs font-normal text-[var(--text-muted)]">— among the {done.length} completed evaluation{done.length === 1 ? "" : "s"} shown (managers are awarded separately)</span>
+          </>
+        )}
       </div>
       <div className="mb-2 grid gap-2 sm:grid-cols-3">
         {podium.map((ws, i) => (
