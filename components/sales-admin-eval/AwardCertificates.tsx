@@ -8,7 +8,7 @@ import { FileViewer, type ViewerFile } from "@/components/FileViewer";
 import { MySignature } from "@/components/leave/LeaveApplication";
 import { positionTitle } from "@/lib/helpers";
 import { buildCertificatesPdf, certificateTitle, loadCertificateAssets, type Certificate } from "@/lib/award-certificate";
-import { awardSetSignatures, createAwardSet, deleteAwardSet, fetchAwardSets, signAwardSet, type AwardEntry, type AwardSet, type AwardSetItem } from "@/lib/award-certificate-set";
+import { awardSetSignatures, certificateVerify, createAwardSet, deleteAwardSet, fetchAwardSets, signAwardSet, type AwardEntry, type AwardSet, type AwardSetItem } from "@/lib/award-certificate-set";
 import type { Employee } from "@/lib/types";
 import { saeConfig } from "./SalesAdminEval";
 
@@ -60,7 +60,10 @@ export function useAwardCertificates(period: string) {
   // One award card's certificate(s): signed when a set both signed has it.
   function certificateFor(entry: AwardEntry) {
     const signed = (sets ?? []).find((s) => s.hrSignedAt && s.vcSignedAt && entry.winners.every((w) => s.awards.some((a) => a.award === entry.award && a.employeeId === w.employeeId)));
-    const certs = entry.winners.map((w) => ({ name: w.name, award: entry.award, period: signed?.period ?? period, detail: w.detail, wording: w.wording }));
+    const certs = entry.winners.map((w) => {
+      const i = signed ? signed.awards.findIndex((a) => a.award === entry.award && a.employeeId === w.employeeId) : -1;
+      return { name: w.name, award: entry.award, period: signed?.period ?? period, detail: w.detail, wording: w.wording, verify: signed && i >= 0 ? certificateVerify(signed, i + 1) : undefined };
+    });
     show(certs, signed ?? null, `${certificateTitle(entry.award)} certificate${certs.length > 1 ? "s" : ""}.pdf`);
   }
 
@@ -119,7 +122,7 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
                   </button>
                 )}
                 <button
-                  onClick={() => show(s.awards.map((a) => ({ name: a.name, award: a.award, period: s.period, detail: a.detail, wording: a.wording })), s, `${s.title} - certificates.pdf`)}
+                  onClick={() => show(s.awards.map((a, i) => ({ name: a.name, award: a.award, period: s.period, detail: a.detail, wording: a.wording, verify: certificateVerify(s, i + 1) })), s, `${s.title} - certificates.pdf`)}
                   disabled={busy}
                   className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-40"
                   title={s.hrSignedAt && s.vcSignedAt ? "All certificates, signed" : "All certificates — the signatures not given yet are left blank"}

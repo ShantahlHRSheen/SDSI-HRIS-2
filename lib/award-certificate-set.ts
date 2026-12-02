@@ -1,5 +1,6 @@
 import { getSupabaseClient } from "./supabase/client";
 import { placeMySignature } from "./supabase/leave-forms";
+import { currentCompanyId } from "./companies";
 
 // A set of award certificates signed once (supabase/migrate_phase101_award_certificates.sql):
 // HR freezes the list of awards and winners; the HR Manager and the Vice
@@ -106,4 +107,42 @@ export async function awardSetSignatures(set: AwardSet): Promise<{ hr: Uint8Arra
   };
   const [hr, vc] = await Promise.all([get(set.hrSignedAt, "hr"), get(set.vcSignedAt, "vc")]);
   return { hr, vc };
+}
+
+// The QR verification of the set's certificate number `n` (1-based, phase 103):
+// the public link and the number printed under the QR code.
+export function certificateVerify(set: Pick<AwardSet, "id">, n: number): { url: string; code: string } {
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  return { url: `${origin}/verify/${set.id}/${n}?co=${currentCompanyId()}`, code: `${set.id.slice(0, 8).toUpperCase()}-${n}` };
+}
+
+export interface CertificateCheck {
+  name: string;
+  award: string;
+  period: string;
+  title: string;
+  hrName: string | null;
+  hrSignedAt: string | null;
+  vcName: string | null;
+  vcSignedAt: string | null;
+  valid: boolean;
+}
+
+// Public check of a certificate (no sign-in needed); null when there's no such certificate.
+export async function verifyCertificate(setId: string, n: number): Promise<CertificateCheck | null> {
+  const { data, error } = await (getSupabaseClient() as unknown as { rpc: (fn: string, a: Row) => PromiseLike<{ data: unknown; error: { message: string } | null }> }).rpc("award_certificate_verify", { p_set: setId, p_n: n });
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const d = data as Row;
+  return {
+    name: String(d.name ?? ""),
+    award: String(d.award ?? ""),
+    period: String(d.period ?? ""),
+    title: String(d.title ?? ""),
+    hrName: (d.hrName as string | null) ?? null,
+    hrSignedAt: (d.hrSignedAt as string | null) ?? null,
+    vcName: (d.vcName as string | null) ?? null,
+    vcSignedAt: (d.vcSignedAt as string | null) ?? null,
+    valid: !!d.valid,
+  };
 }
