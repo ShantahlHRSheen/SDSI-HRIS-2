@@ -1,4 +1,5 @@
 import fontkit from "@pdf-lib/fontkit";
+import QRCode from "qrcode";
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 
 // Award certificates (landscape letter), one page per awardee, in the
@@ -14,6 +15,8 @@ export interface Certificate {
   detail?: string;
   // A special award's own wording (phase 102), in place of the standard one.
   wording?: string;
+  // A certificate in a signed set (phase 103): its QR code's link and number.
+  verify?: { url: string; code: string };
 }
 
 export interface CertificateAssets {
@@ -199,6 +202,23 @@ export async function buildCertificatesPdf(certs: Certificate[], opts: Certifica
     y = paragraph(page, [{ t: "Your hard work and positive attitude inspire others and contribute significantly to the continued success of our organization." }], y, 10.5, 560, 16);
     y -= 10;
     paragraph(page, [{ t: "Congratulations, and thank you for your exceptional service!" }], y, 10.5, 560, 16);
+
+    // QR code for verification (phase 103), bottom right.
+    if (c.verify) {
+      const qr = QRCode.create(c.verify.url, { errorCorrectionLevel: "M" });
+      const n = qr.modules.size;
+      const size = 62;
+      const m = size / (n + 2); // one-module quiet zone
+      const qx = W - 118, qy = 150;
+      page.drawRectangle({ x: qx, y: qy, width: size, height: size, color: rgb(1, 1, 1) });
+      for (let r = 0; r < n; r++)
+        for (let col = 0; col < n; col++)
+          if (qr.modules.get(r, col)) page.drawRectangle({ x: qx + (col + 1) * m, y: qy + size - (r + 2) * m, width: m + 0.05, height: m + 0.05, color: INK });
+      const l1 = "Scan to verify";
+      const l2 = `No. ${c.verify.code}`;
+      page.drawText(l1, { x: qx + size / 2 - sans.widthOfTextAtSize(l1, 6.5) / 2, y: qy - 9, size: 6.5, font: sans, color: INK });
+      page.drawText(l2, { x: qx + size / 2 - sans.widthOfTextAtSize(l2, 6) / 2, y: qy - 17, size: 6, font: sans, color: INK });
+    }
 
     // Signatories: name over the line, title (bold) under it.
     const slots = opts.signatories.slice(0, 2);
