@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { BadgeCheck, Clock, Loader2, ShieldX } from "lucide-react";
 import { chooseCompany, COMPANIES, currentCompanyId, isCompanyId, isCompanyReady } from "@/lib/companies";
 import { verifyCertificate, type CertificateCheck } from "@/lib/award-certificate-set";
+import { properName } from "@/lib/proper-name";
 
 // Public verification of an award certificate's QR code (phase 103): no
 // sign-in. Shows only what the certificate itself says, and whether it's
@@ -65,7 +66,7 @@ function VerifyPage() {
             </div>
             <div className="rounded-xl border border-[var(--border-hairline)] p-4 text-center">
               <div className="text-xs text-[var(--text-muted)]">Awarded to</div>
-              <div className="text-xl font-bold text-[var(--text-primary)]">{c.name}</div>
+              <div className="text-xl font-bold text-[var(--text-primary)]">{properName(c.name)}</div>
               <div className="mt-2 text-xs text-[var(--text-muted)]">Award</div>
               <div className="font-semibold text-[var(--text-primary)]">{/^Top [123]$/.test(c.award) ? `${c.award} Performer` : c.award}</div>
               <div className="mt-2 text-xs text-[var(--text-muted)]">For</div>

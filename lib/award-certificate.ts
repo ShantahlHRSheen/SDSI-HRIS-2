@@ -1,5 +1,6 @@
 import fontkit from "@pdf-lib/fontkit";
 import QRCode from "qrcode";
+import { properName } from "./proper-name";
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 
 // Award certificates (landscape letter), one page per awardee, in the
@@ -41,6 +42,8 @@ export function loadCertificateAssets(): Promise<CertificateAssets> {
   assets ??= Promise.all([get("/brand/shantahl-logo-green.png"), get("/fonts/Anton-Regular.ttf"), get("/fonts/GreatVibes-Regular.ttf")]).then(([logo, titleFont, nameFont]) => ({ logo, titleFont, nameFont }));
   return assets;
 }
+
+export { properName };
 
 // The title on the certificate.
 export const certificateTitle = (award: string) => (/^Top [123]$/.test(award) ? `${award} Performer` : award);
@@ -195,7 +198,7 @@ export async function buildCertificatesPdf(certs: Certificate[], opts: Certifica
     centered(page, "Is Proudly Presented To", y, 11, sans);
     y -= 56;
     // The script runs words together: wider spaces between them.
-    centered(page, c.name.trim().split(/\s+/).join("   "), y, 52, nameFont, INK, 600);
+    centered(page, properName(c.name).split(/\s+/).join("   "), y, 52, nameFont, INK, 600);
     y -= 42;
     y = paragraph(page, [{ t: certificateReason(c) }, { t: " This has earned you the distinction of " }, { t: certificateTitle(c.award), bold: true }, { t: " for " }, { t: `${c.period.toUpperCase()}.`, bold: true }], y, 10.5, 560, 16);
     y -= 10;
