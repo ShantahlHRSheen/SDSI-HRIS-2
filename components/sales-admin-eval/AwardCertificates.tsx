@@ -20,6 +20,9 @@ import { saeConfig } from "./SalesAdminEval";
 // when it's in a set both have signed.
 
 const certName = (e: Employee) => `${e.firstName}${e.middleName?.trim() ? ` ${e.middleName.trim().charAt(0).toUpperCase()}.` : ""} ${e.lastName}`;
+// A set signed by the HR Manager alone (phase 104) has no second signatory.
+const solo = (s: AwardSet) => !s.vcId && !s.vcName;
+const fullySigned = (s: AwardSet) => !!s.hrSignedAt && (solo(s) || !!s.vcSignedAt);
 const when = (x: string) => new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" });
 
 export function useAwardCertificates(period: string) {
@@ -56,7 +59,7 @@ export function useAwardCertificates(period: string) {
         ...(await loadCertificateAssets()),
         signatories: [
           { name: set?.hrName ?? (hrEmp ? certName(hrEmp) : "HR Manager"), title: "HR Manager", signature: sig.hr },
-          { name: set?.vcName ?? (vcEmp ? certName(vcEmp) : cfg.vcTitle), title: secondTitle(set), signature: sig.vc },
+          ...(set && solo(set) ? [] : [{ name: set?.vcName ?? (vcEmp ? certName(vcEmp) : cfg.vcTitle), title: secondTitle(set), signature: sig.vc }]),
         ],
       });
       setViewer({ url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" })), name, kind: "pdf" });
@@ -69,7 +72,7 @@ export function useAwardCertificates(period: string) {
 
   // One award card's certificate(s): signed when a set both signed has it.
   function certificateFor(entry: AwardEntry) {
-    const signed = (sets ?? []).find((s) => s.hrSignedAt && s.vcSignedAt && entry.winners.every((w) => s.awards.some((a) => a.award === entry.award && a.employeeId === w.employeeId)));
+    const signed = (sets ?? []).find((s) => fullySigned(s) && entry.winners.every((w) => s.awards.some((a) => a.award === entry.award && a.employeeId === w.employeeId)));
     const certs = entry.winners.map((w) => {
       const i = signed ? signed.awards.findIndex((a) => a.award === entry.award && a.employeeId === w.employeeId) : -1;
       return { name: w.name, award: entry.award, period: signed?.period ?? period, detail: w.detail, wording: w.wording, verify: signed && i >= 0 ? certificateVerify(signed, i + 1) : undefined };
@@ -152,7 +155,7 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
               </div>
               <div className="flex flex-col">
                 {status(s.hrSignedAt, s.hrName, "HR Manager")}
-                {status(s.vcSignedAt, s.vcName, secondTitle(s))}
+                {!solo(s) && status(s.vcSignedAt, s.vcName, secondTitle(s))}
               </div>
               <div className="ml-auto flex flex-wrap gap-2">
                 {mine && (
@@ -184,7 +187,7 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
                   onClick={() => show(picked.map(({ a, n }) => ({ name: a.name, award: a.award, period: s.period, detail: a.detail, wording: a.wording, verify: certificateVerify(s, n) })), s, `${s.title}${what ? ` - ${what}` : ""} - certificates.pdf`)}
                   disabled={busy || !picked.length}
                   className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-40"
-                  title={s.hrSignedAt && s.vcSignedAt ? "All certificates, signed" : "All certificates — the signatures not given yet are left blank"}
+                  title={fullySigned(s) ? "All certificates, signed" : "All certificates — the signatures not given yet are left blank"}
                 >
                   {busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} {what ? `${what}: ${picked.length} certificate${picked.length === 1 ? "" : "s"}` : "All certificates"} (PDF)
                 </button>
@@ -230,7 +233,7 @@ function PrepareModal({ entries, sets, period, defaultTitle, onClose, onDone }: 
     .sort((a, b) => (a.id === cfg.vcId ? -1 : b.id === cfg.vcId ? 1 : certName(a).localeCompare(certName(b))));
   const [vcId, setVcId] = useState(cfg.vcId);
   const vc = employees.find((e) => e.id === vcId);
-  const vcTitle = vcId === cfg.vcId ? cfg.vcTitle : vc ? positionTitle(vc.positionId) : cfg.vcTitle;
+  const vcTitle = !vcId ? "" : vcId === cfg.vcId ? cfg.vcTitle : vc ? positionTitle(vc.positionId) : cfg.vcTitle;
   const all: AwardSetItem[] = entries.flatMap((x) => x.winners.map((w) => ({ award: x.award, ...w })));
   const key = (a: AwardSetItem) => `${a.award}|${a.employeeId}`;
   // Certificates already in a prepared set start unticked, so a new set holds only the new ones.
@@ -261,12 +264,20 @@ function PrepareModal({ entries, sets, period, defaultTitle, onClose, onDone }: 
     <Modal open wide onClose={() => !busy && onClose()} title="Prepare award certificates for signing">
       <div className="space-y-3 text-sm">
         <p className="text-xs text-[var(--text-secondary)]">
-          The certificates below are frozen as one list. You and {vc ? certName(vc) : `the ${vcTitle}`} ({vcTitle}) each review the list and sign it once; then every certificate prints with both e-signatures. Untick any you don&rsquo;t want to give.
+          The certificates below are frozen as one list.{" "}
+          {vcId ? (
+            <>
+              You and {vc ? certName(vc) : `the ${vcTitle}`} ({vcTitle}) each review the list and sign it once; then every certificate prints with both e-signatures.
+            </>
+          ) : (
+            <>You review the list and sign it once; every certificate prints with your e-signature only.</>
+          )} Untick any you don&rsquo;t want to give.
           {prepared.size > 0 && <> Certificates already in a prepared set start unticked (marked &ldquo;already prepared&rdquo;).</>}
         </p>
         <div>
           <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Second signatory</label>
           <select value={vcId} onChange={(e) => setVcId(e.target.value)} className={inp}>
+            <option value="">None — HR Manager only</option>
             {signers.map((e) => (
               <option key={e.id} value={e.id}>
                 {certName(e)} — {e.id === cfg.vcId ? cfg.vcTitle : positionTitle(e.positionId)}
@@ -328,7 +339,7 @@ function PrepareModal({ entries, sets, period, defaultTitle, onClose, onDone }: 
           <button onClick={onClose} disabled={busy} className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-sm text-[var(--text-secondary)]">
             Cancel
           </button>
-          <button onClick={create} disabled={busy || !vcId || !chosen.length || !title.trim() || !per.trim()} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
+          <button onClick={create} disabled={busy || !chosen.length || !title.trim() || !per.trim()} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
             {busy ? <Loader2 size={15} className="animate-spin" /> : <ScrollText size={15} />} Prepare {chosen.length} certificate{chosen.length === 1 ? "" : "s"}
           </button>
         </div>
