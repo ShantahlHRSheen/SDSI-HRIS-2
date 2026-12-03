@@ -6,7 +6,7 @@ import { useHris } from "@/lib/store";
 import { Modal } from "@/components/Modal";
 import { FileViewer, type ViewerFile } from "@/components/FileViewer";
 import { MySignature } from "@/components/leave/LeaveApplication";
-import { branchName, positionTitle } from "@/lib/helpers";
+import { branchName, departmentName, positionTitle } from "@/lib/helpers";
 import { buildCertificatesPdf, certificateTitle, loadCertificateAssets, type Certificate } from "@/lib/award-certificate";
 import { properName } from "@/lib/proper-name";
 import { awardSetSignatures, certificateVerify, createAwardSet, deleteAwardSet, fetchAwardSets, signAwardSet, type AwardEntry, type AwardSet, type AwardSetItem } from "@/lib/award-certificate-set";
@@ -84,7 +84,9 @@ export function useAwardCertificates(period: string) {
 export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }: { entries: AwardEntry[]; period: string; defaultTitle: string; certs: ReturnType<typeof useAwardCertificates> }) {
   const { currentUser, currentEmployee, employees } = useHris();
   const cfg = saeConfig();
-  const [branchOf, setBranchOf] = useState<Record<string, string>>({}); // set id -> chosen branch ("" = all)
+  // Per set: the branch and the department to print ("" = all).
+  const [branchOf, setBranchOf] = useState<Record<string, string>>({});
+  const [deptOf, setDeptOf] = useState<Record<string, string>>({});
   const isHr = !!currentUser?.roles.includes("hr_admin");
   const me = currentEmployee?.id;
   const [preparing, setPreparing] = useState(false);
@@ -114,14 +116,32 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
       <div className="space-y-2">
         {sets.map((s) => {
           const mine = (me === s.hrId && !s.hrSignedAt) || (me === s.vcId && !s.vcSignedAt);
-          // Print per branch: each certificate keeps its number in the set, so its QR still verifies.
-          const branchIdOf = (employeeId: string) => employees.find((e) => e.id === employeeId)?.branchId ?? "";
-          const counts = new Map<string, number>();
-          for (const a of s.awards) counts.set(branchIdOf(a.employeeId), (counts.get(branchIdOf(a.employeeId)) ?? 0) + 1);
-          const branchLabel = (id: string) => (id ? branchName(id) || id : "No branch");
-          const branchOptions = [...counts.entries()].sort((a, b) => branchLabel(a[0]).localeCompare(branchLabel(b[0])));
+          // Print per branch and/or department: each certificate keeps its number
+          // in the set, so its QR still verifies.
+          const empOf = (employeeId: string) => employees.find((e) => e.id === employeeId);
+          const branchIdOf = (employeeId: string) => empOf(employeeId)?.branchId ?? "";
+          const deptIdOf = (employeeId: string) => empOf(employeeId)?.departmentId ?? "";
+          const label = (name: (id: string) => string, none: string) => (id: string) => {
+            const n = id ? name(id) : "";
+            return n && n !== "—" ? n : id || none;
+          };
+          const branchLabel = label(branchName, "No branch");
+          const deptLabel = label(departmentName, "No department");
           const chosen = branchOf[s.id] ?? "";
-          const picked = s.awards.map((a, i) => ({ a, n: i + 1 })).filter(({ a }) => !chosen || branchIdOf(a.employeeId) === chosen);
+          const chosenDept = deptOf[s.id] ?? "";
+          const options = (idOf: (employeeId: string) => string, lbl: (id: string) => string, other: (employeeId: string) => boolean) => {
+            const counts = new Map<string, number>();
+            for (const a of s.awards) if (other(a.employeeId)) counts.set(idOf(a.employeeId), (counts.get(idOf(a.employeeId)) ?? 0) + 1);
+            return [...counts.entries()].sort((x, y) => lbl(x[0]).localeCompare(lbl(y[0])));
+          };
+          // Each list counts within the other filter's choice.
+          const branchOptions = options(branchIdOf, branchLabel, (id) => !chosenDept || deptIdOf(id) === chosenDept);
+          const deptOptions = options(deptIdOf, deptLabel, (id) => !chosen || branchIdOf(id) === chosen);
+          const picked = s.awards.map((a, i) => ({ a, n: i + 1 })).filter(({ a }) => (!chosen || branchIdOf(a.employeeId) === chosen) && (!chosenDept || deptIdOf(a.employeeId) === chosenDept));
+          const what = [chosen && branchLabel(chosen), chosenDept && deptLabel(chosenDept)].filter(Boolean).join(" - ");
+          const allDepts = new Set(s.awards.map((a) => deptIdOf(a.employeeId))).size;
+          const allBranches = new Set(s.awards.map((a) => branchIdOf(a.employeeId))).size;
+          const sel = "rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-1)] px-2 py-1.5 text-[var(--text-secondary)]";
           return (
             <div key={s.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-xs ${mine ? "border-amber-400/60 bg-amber-400/10" : "border-[var(--border-hairline)] bg-[var(--surface-1)]"}`}>
               <div className="min-w-0">
@@ -140,14 +160,9 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
                     <Signature size={13} /> Review &amp; sign
                   </button>
                 )}
-                {branchOptions.length > 1 && (
-                  <select
-                    value={chosen}
-                    onChange={(e) => setBranchOf((m) => ({ ...m, [s.id]: e.target.value }))}
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-1)] px-2 py-1.5 text-[var(--text-secondary)]"
-                    aria-label="Branch to print"
-                  >
-                    <option value="">All branches ({s.awards.length})</option>
+                {allBranches > 1 && (
+                  <select value={chosen} onChange={(e) => setBranchOf((m) => ({ ...m, [s.id]: e.target.value }))} className={sel} aria-label="Branch to print">
+                    <option value="">All branches</option>
                     {branchOptions.map(([id, n]) => (
                       <option key={id || "none"} value={id}>
                         {branchLabel(id)} ({n})
@@ -155,13 +170,23 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
                     ))}
                   </select>
                 )}
+                {allDepts > 1 && (
+                  <select value={chosenDept} onChange={(e) => setDeptOf((m) => ({ ...m, [s.id]: e.target.value }))} className={sel} aria-label="Department to print">
+                    <option value="">All departments</option>
+                    {deptOptions.map(([id, n]) => (
+                      <option key={id || "none"} value={id}>
+                        {deptLabel(id)} ({n})
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
-                  onClick={() => show(picked.map(({ a, n }) => ({ name: a.name, award: a.award, period: s.period, detail: a.detail, wording: a.wording, verify: certificateVerify(s, n) })), s, `${s.title}${chosen ? ` - ${branchLabel(chosen)}` : ""} - certificates.pdf`)}
+                  onClick={() => show(picked.map(({ a, n }) => ({ name: a.name, award: a.award, period: s.period, detail: a.detail, wording: a.wording, verify: certificateVerify(s, n) })), s, `${s.title}${what ? ` - ${what}` : ""} - certificates.pdf`)}
                   disabled={busy || !picked.length}
                   className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-40"
                   title={s.hrSignedAt && s.vcSignedAt ? "All certificates, signed" : "All certificates — the signatures not given yet are left blank"}
                 >
-                  {busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} {chosen ? `${branchLabel(chosen)} certificates` : "All certificates"} (PDF)
+                  {busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} {what ? `${what}: ${picked.length} certificate${picked.length === 1 ? "" : "s"}` : "All certificates"} (PDF)
                 </button>
                 {isHr && (
                   <button onClick={() => setDeleting(s)} className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--status-critical)]" aria-label="Delete">
