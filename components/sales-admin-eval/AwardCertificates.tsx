@@ -38,6 +38,15 @@ export function useAwardCertificates(period: string) {
   const hrEmp = employees.find((e) => e.status === "active" && e.roles?.includes("hr_admin") && positionTitle(e.positionId) === "HR Manager");
   const vcEmp = employees.find((e) => e.id === cfg.vcId);
 
+  // The second signatory's title: the Vice Chairperson's, or — when a set names
+  // someone else (e.g. a Business Unit President) — that person's position.
+  function secondTitle(set: AwardSet | null) {
+    if (!set?.vcId || set.vcId === cfg.vcId) return cfg.vcTitle;
+    const e = employees.find((x) => x.id === set.vcId);
+    const t = e ? positionTitle(e.positionId) : "—";
+    return t === "—" ? cfg.vcTitle : t;
+  }
+
   async function show(certs: Certificate[], set: AwardSet | null, name: string) {
     setBusy(true);
     setError(null);
@@ -47,7 +56,7 @@ export function useAwardCertificates(period: string) {
         ...(await loadCertificateAssets()),
         signatories: [
           { name: set?.hrName ?? (hrEmp ? certName(hrEmp) : "HR Manager"), title: "HR Manager", signature: sig.hr },
-          { name: set?.vcName ?? (vcEmp ? certName(vcEmp) : cfg.vcTitle), title: cfg.vcTitle, signature: sig.vc },
+          { name: set?.vcName ?? (vcEmp ? certName(vcEmp) : cfg.vcTitle), title: secondTitle(set), signature: sig.vc },
         ],
       });
       setViewer({ url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" })), name, kind: "pdf" });
@@ -69,7 +78,7 @@ export function useAwardCertificates(period: string) {
   }
 
   const viewerEl = viewer && <FileViewer file={viewer} onClose={() => (URL.revokeObjectURL(viewer.url), setViewer(null))} />;
-  return { sets, reload, certificateFor, show, busy, error, viewerEl };
+  return { sets, reload, certificateFor, show, secondTitle, busy, error, viewerEl };
 }
 
 export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }: { entries: AwardEntry[]; period: string; defaultTitle: string; certs: ReturnType<typeof useAwardCertificates> }) {
@@ -81,7 +90,7 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
   const [preparing, setPreparing] = useState(false);
   const [signing, setSigning] = useState<AwardSet | null>(null);
   const [deleting, setDeleting] = useState<AwardSet | null>(null);
-  const { sets, reload, show, busy, error } = certs;
+  const { sets, reload, show, secondTitle, busy, error } = certs;
   if (sets === null) return null; // not allowed, or the update isn't run yet
 
   const status = (signedAt: string | null, who: string | null, role: string) => (
@@ -123,7 +132,7 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
               </div>
               <div className="flex flex-col">
                 {status(s.hrSignedAt, s.hrName, "HR Manager")}
-                {status(s.vcSignedAt, s.vcName, cfg.vcTitle)}
+                {status(s.vcSignedAt, s.vcName, secondTitle(s))}
               </div>
               <div className="ml-auto flex flex-wrap gap-2">
                 {mine && (
