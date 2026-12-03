@@ -174,7 +174,7 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
         })}
       </div>
       {error && <div className="mt-2 text-xs text-[var(--status-critical)]">{error}</div>}
-      {preparing && <PrepareModal entries={entries} period={period} defaultTitle={defaultTitle} onClose={() => setPreparing(false)} onDone={reload} />}
+      {preparing && <PrepareModal entries={entries} sets={sets} period={period} defaultTitle={defaultTitle} onClose={() => setPreparing(false)} onDone={reload} />}
       {signing && <SignModal set={signing} onClose={() => setSigning(null)} onDone={reload} />}
       {deleting && (
         <Modal open onClose={() => setDeleting(null)} title="Delete these certificates?">
@@ -195,13 +195,15 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
   );
 }
 
-function PrepareModal({ entries, period, defaultTitle, onClose, onDone }: { entries: AwardEntry[]; period: string; defaultTitle: string; onClose: () => void; onDone: () => void }) {
+function PrepareModal({ entries, sets, period, defaultTitle, onClose, onDone }: { entries: AwardEntry[]; sets: AwardSet[]; period: string; defaultTitle: string; onClose: () => void; onDone: () => void }) {
   const { employees } = useHris();
   const cfg = saeConfig();
   const vc = employees.find((e) => e.id === cfg.vcId);
   const all: AwardSetItem[] = entries.flatMap((x) => x.winners.map((w) => ({ award: x.award, ...w })));
   const key = (a: AwardSetItem) => `${a.award}|${a.employeeId}`;
-  const [off, setOff] = useState<Set<string>>(new Set());
+  // Certificates already in a prepared set start unticked, so a new set holds only the new ones.
+  const prepared = new Set(sets.flatMap((s) => s.awards.map((a) => `${a.award}|${a.employeeId}`)));
+  const [off, setOff] = useState<Set<string>>(() => new Set(all.map(key).filter((k) => prepared.has(k))));
   const [title, setTitle] = useState(defaultTitle);
   const [per, setPer] = useState(period);
   const [busy, setBusy] = useState(false);
@@ -228,6 +230,7 @@ function PrepareModal({ entries, period, defaultTitle, onClose, onDone }: { entr
       <div className="space-y-3 text-sm">
         <p className="text-xs text-[var(--text-secondary)]">
           The certificates below are frozen as one list. You and {vc ? certName(vc) : `the ${cfg.vcTitle}`} ({cfg.vcTitle}) each review the list and sign it once; then every certificate prints with both e-signatures. Untick any you don&rsquo;t want to give.
+          {prepared.size > 0 && <> Certificates already in a prepared set start unticked (marked &ldquo;already prepared&rdquo;).</>}
         </p>
         <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
           <div>
@@ -269,7 +272,10 @@ function PrepareModal({ entries, period, defaultTitle, onClose, onDone }: { entr
                   </td>
                   <td className="px-2 py-1.5 font-medium text-[var(--text-primary)]">{certificateTitle(a.award)}</td>
                   <td className="px-2 py-1.5">{properName(a.name)}</td>
-                  <td className="px-2 py-1.5 text-[var(--text-muted)]">{a.detail ?? a.description ?? ""}</td>
+                  <td className="px-2 py-1.5 text-[var(--text-muted)]">
+                    {a.detail ?? a.description ?? ""}
+                    {prepared.has(key(a)) && <span className="ml-1.5 rounded-full bg-[var(--gridline)] px-1.5 py-px text-[10px] text-[var(--text-muted)]">already prepared</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>
