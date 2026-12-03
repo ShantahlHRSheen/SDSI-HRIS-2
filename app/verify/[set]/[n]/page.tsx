@@ -76,9 +76,12 @@ function VerifyPage() {
               <div>
                 Signed by <b className="text-[var(--text-primary)]">{c.hrName ?? "HR Manager"}</b>, HR Manager{c.hrSignedAt ? ` — ${date(c.hrSignedAt)}` : " — not yet signed"}
               </div>
-              <div>
-                Signed by <b className="text-[var(--text-primary)]">{c.vcName ?? "Vice Chairperson"}</b>, Vice Chairperson{c.vcSignedAt ? ` — ${date(c.vcSignedAt)}` : " — not yet signed"}
-              </div>
+              {!c.solo && (
+                <div>
+                  Signed by <b className="text-[var(--text-primary)]">{c.vcName ?? c.vcTitle ?? "Vice Chairperson"}</b>, {c.vcTitle ?? "Vice Chairperson"}
+                  {c.vcSignedAt ? ` — ${date(c.vcSignedAt)}` : " — not yet signed"}
+                </div>
+              )}
               <div className="pt-1 text-[var(--text-muted)]">Certificate No. {code}</div>
             </div>
           </div>

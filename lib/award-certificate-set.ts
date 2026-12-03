@@ -124,7 +124,9 @@ export interface CertificateCheck {
   hrName: string | null;
   hrSignedAt: string | null;
   vcName: string | null;
+  vcTitle: string | null;
   vcSignedAt: string | null;
+  solo: boolean;
   valid: boolean;
 }
 
@@ -142,7 +144,9 @@ export async function verifyCertificate(setId: string, n: number): Promise<Certi
     hrName: (d.hrName as string | null) ?? null,
     hrSignedAt: (d.hrSignedAt as string | null) ?? null,
     vcName: (d.vcName as string | null) ?? null,
+    vcTitle: (d.vcTitle as string | null) ?? null,
     vcSignedAt: (d.vcSignedAt as string | null) ?? null,
+    solo: d.solo === true,
     valid: !!d.valid,
   };
 }
