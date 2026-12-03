@@ -196,9 +196,16 @@ export function AwardCertificatesPanel({ entries, period, defaultTitle, certs }:
 }
 
 function PrepareModal({ entries, sets, period, defaultTitle, onClose, onDone }: { entries: AwardEntry[]; sets: AwardSet[]; period: string; defaultTitle: string; onClose: () => void; onDone: () => void }) {
-  const { employees } = useHris();
+  const { employees, currentEmployee } = useHris();
   const cfg = saeConfig();
-  const vc = employees.find((e) => e.id === cfg.vcId);
+  // The second signatory: the Vice Chairperson by default, or another member
+  // of Upper Management (e.g. a Business Unit President).
+  const signers = employees
+    .filter((e) => e.status === "active" && e.id !== currentEmployee?.id && (e.id === cfg.vcId || e.roles?.includes("upper_management")))
+    .sort((a, b) => (a.id === cfg.vcId ? -1 : b.id === cfg.vcId ? 1 : certName(a).localeCompare(certName(b))));
+  const [vcId, setVcId] = useState(cfg.vcId);
+  const vc = employees.find((e) => e.id === vcId);
+  const vcTitle = vcId === cfg.vcId ? cfg.vcTitle : vc ? positionTitle(vc.positionId) : cfg.vcTitle;
   const all: AwardSetItem[] = entries.flatMap((x) => x.winners.map((w) => ({ award: x.award, ...w })));
   const key = (a: AwardSetItem) => `${a.award}|${a.employeeId}`;
   // Certificates already in a prepared set start unticked, so a new set holds only the new ones.
@@ -214,7 +221,7 @@ function PrepareModal({ entries, sets, period, defaultTitle, onClose, onDone }: 
     setBusy(true);
     setError(null);
     try {
-      await createAwardSet({ title: title.trim(), period: per.trim(), awards: chosen, vcId: cfg.vcId });
+      await createAwardSet({ title: title.trim(), period: per.trim(), awards: chosen, vcId });
       onDone();
       onClose();
     } catch (err) {
@@ -229,9 +236,19 @@ function PrepareModal({ entries, sets, period, defaultTitle, onClose, onDone }: 
     <Modal open wide onClose={() => !busy && onClose()} title="Prepare award certificates for signing">
       <div className="space-y-3 text-sm">
         <p className="text-xs text-[var(--text-secondary)]">
-          The certificates below are frozen as one list. You and {vc ? certName(vc) : `the ${cfg.vcTitle}`} ({cfg.vcTitle}) each review the list and sign it once; then every certificate prints with both e-signatures. Untick any you don&rsquo;t want to give.
+          The certificates below are frozen as one list. You and {vc ? certName(vc) : `the ${vcTitle}`} ({vcTitle}) each review the list and sign it once; then every certificate prints with both e-signatures. Untick any you don&rsquo;t want to give.
           {prepared.size > 0 && <> Certificates already in a prepared set start unticked (marked &ldquo;already prepared&rdquo;).</>}
         </p>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Second signatory</label>
+          <select value={vcId} onChange={(e) => setVcId(e.target.value)} className={inp}>
+            {signers.map((e) => (
+              <option key={e.id} value={e.id}>
+                {certName(e)} — {e.id === cfg.vcId ? cfg.vcTitle : positionTitle(e.positionId)}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
           <div>
             <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Title</label>
@@ -286,7 +303,7 @@ function PrepareModal({ entries, sets, period, defaultTitle, onClose, onDone }: 
           <button onClick={onClose} disabled={busy} className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-sm text-[var(--text-secondary)]">
             Cancel
           </button>
-          <button onClick={create} disabled={busy || !chosen.length || !title.trim() || !per.trim()} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
+          <button onClick={create} disabled={busy || !vcId || !chosen.length || !title.trim() || !per.trim()} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
             {busy ? <Loader2 size={15} className="animate-spin" /> : <ScrollText size={15} />} Prepare {chosen.length} certificate{chosen.length === 1 ? "" : "s"}
           </button>
         </div>
