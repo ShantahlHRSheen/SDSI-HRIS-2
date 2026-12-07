@@ -64,6 +64,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "/confidential-cases": ShieldAlert,
   "/discipline": Gavel,
   "/my-notices": Bell,
+  "/exchange-gift": Gift,
   "/coe": FileBadge,
   "/pagibig-loan": HandCoins,
   "/regularization": BadgeCheck,
