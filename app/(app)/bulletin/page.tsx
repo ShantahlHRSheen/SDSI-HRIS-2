@@ -14,6 +14,7 @@ import { AnnouncementFileList, FilePicker } from "@/components/bulletin/Announce
 import { PostInteractions, useBulletinInteractions } from "@/components/bulletin/PostInteractions";
 import type { AnnouncementCategory } from "@/lib/types";
 import { CATEGORY_LABELS, CATEGORY_TONE } from "@/components/bulletin/categories";
+import { GiftBanner } from "@/components/gift-exchange/GiftBanner";
 
 export default function BulletinBoardPage() {
   const { announcements, employees, currentUser, addAnnouncement, removeAnnouncement, isRealAccount } = useHris();
@@ -84,6 +85,8 @@ export default function BulletinBoardPage() {
           )
         }
       />
+
+      <GiftBanner />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
