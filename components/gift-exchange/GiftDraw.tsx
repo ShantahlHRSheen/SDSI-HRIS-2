@@ -5,6 +5,13 @@ import { Gift, Loader2, PartyPopper, Sparkles } from "lucide-react";
 import { properName } from "@/lib/proper-name";
 import type { GiftView } from "@/lib/gift-exchange";
 
+// A participant's name: proper case, but anything in brackets kept as typed
+// ("Sarah (OJT - Cosmetics)").
+export const giftName = (n: string) => {
+  const i = n.indexOf("(");
+  return i < 0 ? properName(n) : `${properName(n.slice(0, i).trim())} ${n.slice(i)}`;
+};
+
 // One participant's bunutan: draw once (a short shuffle, then the reveal),
 // their giftee, and the names already drawn (not by whom).
 export function GiftDraw({ view, onDraw }: { view: GiftView; onDraw: () => Promise<GiftView> }) {
@@ -53,19 +60,19 @@ export function GiftDraw({ view, onDraw }: { view: GiftView; onDraw: () => Promi
         {v.drawn && v.giftee ? (
           <>
             <div className="flex items-center justify-center gap-1.5 text-xs font-medium tracking-wide text-[var(--text-muted)] uppercase">
-              <PartyPopper size={14} className="text-amber-400" /> Your nabunot, {properName(v.me).split(" ")[0]}
+              <PartyPopper size={14} className="text-amber-400" /> Your nabunot, {giftName(v.me).split(" ")[0]}
             </div>
-            <div className="mt-2 text-3xl font-bold text-[var(--series-1)]">{properName(v.giftee)}</div>
+            <div className="mt-2 text-3xl font-bold text-[var(--series-1)]">{giftName(v.giftee)}</div>
             <div className="mt-2 text-xs text-[var(--text-muted)]">Keep it a secret! Only you can see this.</div>
           </>
         ) : rolling ? (
           <>
             <div className="text-xs font-medium tracking-wide text-[var(--text-muted)] uppercase">Bumubunot…</div>
-            <div className="mt-2 h-9 text-3xl font-bold text-[var(--text-secondary)]">{shown ? properName(shown) : ""}</div>
+            <div className="mt-2 h-9 text-3xl font-bold text-[var(--text-secondary)]">{shown ? giftName(shown) : ""}</div>
           </>
         ) : (
           <>
-            <div className="text-sm text-[var(--text-secondary)]">Hi {properName(v.me).split(" ")[0]}! Tap to draw who you&rsquo;ll give a gift to.</div>
+            <div className="text-sm text-[var(--text-secondary)]">Hi {giftName(v.me).split(" ")[0]}! Tap to draw who you&rsquo;ll give a gift to.</div>
             <button onClick={draw} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-red-500 px-6 py-3 text-base font-semibold text-white shadow hover:bg-red-600">
               <Sparkles size={18} /> Bunot!
             </button>
@@ -94,7 +101,7 @@ function NameList({ title, names, tone }: { title: string; names: string[]; tone
         <div className="flex flex-wrap gap-1.5">
           {names.map((n) => (
             <span key={n} className={`rounded-full px-2 py-0.5 text-[11px] ${tone === "done" ? "bg-[var(--status-good)]/15 text-[var(--status-good)]" : "bg-[var(--gridline)]/40 text-[var(--text-secondary)]"}`}>
-              {properName(n)}
+              {giftName(n)}
             </span>
           ))}
         </div>
