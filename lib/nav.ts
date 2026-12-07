@@ -48,6 +48,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Certificate of Employment", href: "/coe", roles: ALL_ROLES, built: true },
       { label: "Pag-IBIG Loan Form", href: "/pagibig-loan", roles: ALL_ROLES, built: true },
       { label: "Employee Handbook", href: "/handbook", roles: ALL_ROLES, built: true },
+      { label: "Exchange Gift", href: "/exchange-gift", roles: ALL_ROLES, built: true },
     ],
   },
   {
