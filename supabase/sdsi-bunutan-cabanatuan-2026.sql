@@ -4,7 +4,8 @@
 -- private link HR copies from the Exchange Gift page.
 -- Pairs: one random circle, made here and never shown (not even in this
 -- script's output). Needs migrate_phase105_gift_exchange.sql.
--- Running it again adds nothing (fixed id).
+-- Note shown to everyone: gift budget ₱200, exchange on December 23, 2026.
+-- Running it again adds nothing (fixed id); it only updates the note.
 
 do $$
 declare
@@ -15,10 +16,11 @@ declare
   i int;
 begin
   if exists (select 1 from gift_exchanges where id = v_id) then
+    update gift_exchanges set note = 'Gift budget: ₱200 · Exchange gift on December 23, 2026' where id = v_id;
     return;
   end if;
   insert into gift_exchanges (id, title, note, created_by)
-  values (v_id, 'Cabanatuan Exchange Gift 2026', null, 'emp-012');
+  values (v_id, 'Cabanatuan Exchange Gift 2026', 'Gift budget: ₱200 · Exchange gift on December 23, 2026', 'emp-012');
   foreach emp in array array[
     'emp-005', 'emp-011', 'emp-009', 'emp-006', 'emp-010', 'emp-012', 'emp-045', 'emp-042',
     'emp-048', 'emp-043', 'emp-049', 'emp-044', 'emp-050', 'emp-046', 'emp-002', 'emp-035',
