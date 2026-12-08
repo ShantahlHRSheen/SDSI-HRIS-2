@@ -24,7 +24,10 @@ export interface GiftAdmin {
   title: string;
   note: string | null;
   createdAt: string;
+  revealedAt: string | null;
   participants: { name: string; employeeId: string | null; token: string | null; drawn: boolean }[];
+  // Who drew whom — only after HR reveals it (phase 106).
+  pairs: { santa: string; giftee: string | null; drawn: boolean }[] | null;
 }
 
 type Row = Record<string, unknown>;
@@ -77,6 +80,8 @@ export async function fetchGiftAdmin(): Promise<GiftAdmin[] | null> {
         title: String(r.title ?? ""),
         note: (r.note as string | null) ?? null,
         createdAt: String(r.createdAt ?? ""),
+        revealedAt: (r.revealedAt as string | null) ?? null,
+        pairs: r.pairs ? (r.pairs as Row[]).map((x) => ({ santa: String(x.santa ?? ""), giftee: (x.giftee as string | null) ?? null, drawn: x.drawn === true })) : null,
         participants: ((r.participants as Row[] | null) ?? []).map((p) => ({ name: String(p.name ?? ""), employeeId: (p.employeeId as string | null) ?? null, token: (p.token as string | null) ?? null, drawn: p.drawn === true })),
       })),
     );
@@ -88,6 +93,8 @@ export async function fetchGiftAdmin(): Promise<GiftAdmin[] | null> {
 export async function createGiftExchange(title: string, note: string, people: ({ employeeId: string } | { name: string })[]): Promise<void> {
   await call("gift_exchange_create", { p_id: crypto.randomUUID(), p_title: title, p_note: note, p_people: people as unknown as Row }, () => null);
 }
+
+export const revealGiftExchange = (id: string) => call("gift_exchange_reveal", { p_id: id }, () => null);
 
 export const deleteGiftExchange = (id: string) => call("gift_exchange_delete", { p_id: id }, () => null);
 
