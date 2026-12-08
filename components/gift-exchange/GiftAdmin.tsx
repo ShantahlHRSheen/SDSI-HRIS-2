@@ -1,27 +1,45 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Copy, Gift, Loader2, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowRight, Check, Copy, Eye, Gift, Loader2, Plus, Trash2, UserPlus, X } from "lucide-react";
 import { useHris } from "@/lib/store";
 import { Modal } from "@/components/Modal";
 import { branchName } from "@/lib/helpers";
 import { properName } from "@/lib/proper-name";
 import { giftName } from "./GiftDraw";
-import { createGiftExchange, deleteGiftExchange, giftLink, type GiftAdmin } from "@/lib/gift-exchange";
+import { createGiftExchange, deleteGiftExchange, giftLink, revealGiftExchange, type GiftAdmin } from "@/lib/gift-exchange";
 import type { Employee } from "@/lib/types";
 
 // HR's side of the exchange gift draw (phase 105): open a bunutan, see who
-// hasn't drawn yet, copy the private links — never the pairs.
+// hasn't drawn yet, copy the private links. The pairs stay secret until HR
+// reveals them (phase 106) — then only HR sees who drew whom.
 export function GiftAdminPanel({ list, onChanged }: { list: GiftAdmin[]; onChanged: () => void }) {
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<GiftAdmin | null>(null);
+  const [revealing, setRevealing] = useState<GiftAdmin | null>(null);
+  const [revealBusy, setRevealBusy] = useState(false);
+  const [revealError, setRevealError] = useState<string | null>(null);
+  async function reveal() {
+    if (!revealing) return;
+    setRevealBusy(true);
+    setRevealError(null);
+    try {
+      await revealGiftExchange(revealing.id);
+      setRevealing(null);
+      onChanged();
+    } catch (err) {
+      setRevealError(err instanceof Error ? err.message : "Couldn't reveal.");
+    } finally {
+      setRevealBusy(false);
+    }
+  }
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (token: string) => navigator.clipboard.writeText(giftLink(token)).then(() => (setCopied(token), setTimeout(() => setCopied(null), 1500)));
   return (
     <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--gridline)]/10 p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="text-sm font-semibold text-[var(--text-primary)]">HR · Manage bunutan</div>
-        <span className="text-xs text-[var(--text-muted)]">The pairs are secret — not even HR can see them.</span>
+        <span className="text-xs text-[var(--text-muted)]">The pairs stay secret until you reveal them — then only HR sees them.</span>
         <button onClick={() => setCreating(true)} className="ml-auto flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 text-xs font-medium text-[var(--on-accent)]">
           <Plus size={13} /> Open a bunutan
         </button>
@@ -40,10 +58,32 @@ export function GiftAdminPanel({ list, onChanged }: { list: GiftAdmin[]; onChang
                     {g.participants.length} participants · {g.participants.length - notYet.length} have drawn
                   </div>
                 </div>
-                <button onClick={() => setDeleting(g)} className="ml-auto rounded p-1 text-[var(--text-muted)] hover:text-[var(--status-critical)]" aria-label="Delete">
+                {!g.revealedAt && (
+                  <button onClick={() => setRevealing(g)} className="ml-auto flex items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40">
+                    <Eye size={13} /> Reveal pairs
+                  </button>
+                )}
+                <button onClick={() => setDeleting(g)} className={`${g.revealedAt ? "ml-auto " : ""}rounded p-1 text-[var(--text-muted)] hover:text-[var(--status-critical)]`} aria-label="Delete">
                   <Trash2 size={14} />
                 </button>
               </div>
+              {g.pairs && (
+                <div className="mt-3 rounded-lg border border-[var(--border-hairline)] p-2">
+                  <div className="mb-1.5 flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+                    <Eye size={13} /> Who drew whom — HR only{g.revealedAt ? ` · revealed ${new Date(g.revealedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" })}` : ""}
+                  </div>
+                  <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                    {g.pairs.map((x) => (
+                      <div key={x.santa} className="flex items-center gap-1.5">
+                        <span className="truncate text-[var(--text-primary)]">{giftName(x.santa)}</span>
+                        <ArrowRight size={12} className="shrink-0 text-[var(--text-muted)]" />
+                        <span className="truncate font-medium text-[var(--series-1)]">{x.giftee ? giftName(x.giftee) : "—"}</span>
+                        {!x.drawn && <span className="shrink-0 rounded-full bg-amber-400/15 px-1.5 text-[10px] text-amber-600">not drawn</span>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {notYet.length > 0 && (
                 <div className="mt-2">
                   <div className="mb-1 font-medium text-[var(--text-secondary)]">Haven&rsquo;t drawn yet ({notYet.length})</div>
@@ -77,6 +117,23 @@ export function GiftAdminPanel({ list, onChanged }: { list: GiftAdmin[]; onChang
         })}
       </div>
       {creating && <CreateModal onClose={() => setCreating(false)} onDone={onChanged} />}
+      {revealing && (
+        <Modal open onClose={() => !revealBusy && setRevealing(null)} title="Reveal who drew whom?">
+          <p className="mb-2 text-sm text-[var(--text-secondary)]">
+            You&rsquo;ll see every pair in &ldquo;{revealing.title}&rdquo;. Participants still see only their own nabunot. This can&rsquo;t be hidden again.
+          </p>
+          {revealing.participants.some((p) => !p.drawn) && <p className="mb-2 text-xs text-amber-600">{revealing.participants.filter((p) => !p.drawn).length} haven&rsquo;t drawn yet.</p>}
+          {revealError && <div className="mb-2 text-xs text-[var(--status-critical)]">{revealError}</div>}
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setRevealing(null)} disabled={revealBusy} className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-sm text-[var(--text-secondary)]">
+              Cancel
+            </button>
+            <button onClick={reveal} disabled={revealBusy} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
+              {revealBusy ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />} Reveal
+            </button>
+          </div>
+        </Modal>
+      )}
       {deleting && (
         <Modal open onClose={() => setDeleting(null)} title="Delete this bunutan?">
           <p className="mb-4 text-sm text-[var(--text-secondary)]">&ldquo;{deleting.title}&rdquo; and everyone&rsquo;s draws will be deleted. This can&rsquo;t be undone.</p>
