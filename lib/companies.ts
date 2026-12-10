@@ -304,7 +304,7 @@ export const COMPANIES: Record<CompanyId, CompanyConfig> = {
     ],
     thirteenthMonthSignatories: [
       { role: "Prepared by", name: "Sheena A. Evangelista", title: "HR Manager" },
-      { role: "Checked by", name: "Wendie Halog", title: "Sr. Accounting Assistant" },
+      { role: "Checked by", name: "Maricris Barlinan", title: "Chief Finance Officer" },
       { role: "Released by", name: "Joan Mariette O. Santarina", title: "Corporate Treasurer" },
     ],
     emailHint: "you@shantahl.com.ph",

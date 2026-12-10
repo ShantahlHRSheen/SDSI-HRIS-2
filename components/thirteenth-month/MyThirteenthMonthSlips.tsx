@@ -52,7 +52,7 @@ export function MyThirteenthMonthSlips() {
     const released = validSignoff(mine, s.employeeId, "released", s.total);
     return {
       prepared: signatures.urls["prepared-by"],
-      checked: checked ? { url: signatures.urls["checked-by"], at: checked.signedAt } : undefined,
+      checked: checked ? { url: signatures.urls["thirteenth-checked-by"], at: checked.signedAt } : undefined,
       released: released ? { url: signatures.urls["released-by"], at: released.signedAt } : undefined,
     };
   };
