@@ -19,6 +19,7 @@ import { ATTACHMENT_ACCEPT, ATTACHMENT_RETENTION_DAYS, KIND_LABEL, LeaveDocument
 import { LeaveApplicationModal, LeaveFormModal, FormProgress, canHeadForm, useLeaveForms } from "@/components/leave/LeaveApplication";
 import { formStage, leaveCategoriesFor, type LeaveForm } from "@/lib/leave-form";
 import { LeaveBalances } from "@/components/leave/LeaveBalances";
+import { MyVlSlYear } from "@/components/leave/MyVlSlYear";
 import type { LeaveAttachmentKind, LeaveRequest, RequestStatus } from "@/lib/types";
 
 const STATUS_TONE: Record<RequestStatus, BadgeTone> = {
@@ -220,6 +221,8 @@ export default function LeaveManagementPage() {
           />
         ))}
       </div>
+
+      {currentEmployee && <MyVlSlYear employeeId={currentEmployee.id} leaveTypes={leaveTypes} requests={leaveRequests} today={today} />}
 
       {formsError && <div className="mb-4 rounded-lg border border-[var(--status-critical)]/40 px-3 py-2 text-sm text-[var(--status-critical)]">{formsError}</div>}
 
