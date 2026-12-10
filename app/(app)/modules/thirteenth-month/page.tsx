@@ -61,13 +61,13 @@ export default function ThirteenthMonthPayPage() {
     const released = validSignoff(signoffs, r.employee.id, "released", r.total);
     return {
       prepared: signatures.urls["prepared-by"],
-      checked: checked ? { url: signatures.urls["checked-by"], at: checked.signedAt } : undefined,
+      checked: checked ? { url: signatures.urls["thirteenth-checked-by"], at: checked.signedAt } : undefined,
       released: released ? { url: signatures.urls["released-by"], at: released.signedAt } : undefined,
     };
   };
 
   const signable = rows.filter((r) => r.total !== 0).map((r) => ({ voucherKey: r.employee.id, total: r.total }));
-  const toCheck = roles.includes("sr_accounting_assistant") ? signable.filter((v) => !validSignoff(signoffs, v.voucherKey, "checked", v.total)) : [];
+  const toCheck = roles.includes("cfo") ? signable.filter((v) => !validSignoff(signoffs, v.voucherKey, "checked", v.total)) : [];
   const toRelease = roles.includes("treasurer")
     ? signable.filter((v) => validSignoff(signoffs, v.voucherKey, "checked", v.total) && !validSignoff(signoffs, v.voucherKey, "released", v.total))
     : [];
@@ -180,7 +180,7 @@ export default function ThirteenthMonthPayPage() {
           <Printer size={15} /> Print selected ({selectedRows.length})
         </button>
         {isRealAccount &&
-          signatureKindsFor(roles).map((kind) => <SignatureControl key={kind} kind={kind} url={signatures.urls[kind]} onChanged={signatures.reload} hrView={isHr} />)}
+          signatureKindsFor(roles, "thirteenth").map((kind) => <SignatureControl key={kind} kind={kind} url={signatures.urls[kind]} onChanged={signatures.reload} hrView={isHr} />)}
         {loaded && toRelease13.length > 0 && (
           <button
             onClick={() => releaseRows(toRelease13)}
@@ -367,7 +367,7 @@ export default function ThirteenthMonthPayPage() {
                 </button>
               )}
             </div>
-            {viewRow.total !== 0 && <SignoffBar voucherKey={viewRow.employee.id} total={viewRow.total} signoffs={signoffs} onSign={sign} onWithdraw={withdraw} />}
+            {viewRow.total !== 0 && <SignoffBar voucherKey={viewRow.employee.id} total={viewRow.total} signoffs={signoffs} onSign={sign} onWithdraw={withdraw} checkerRole="cfo" />}
             <div className="overflow-x-auto rounded-lg bg-white p-3">
               <div className="min-w-[560px]">
                 <ThirteenthMonthSlip row={toSlipData(viewRow)} signatures={signaturesFor(viewRow)} />

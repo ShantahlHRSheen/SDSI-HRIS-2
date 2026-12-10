@@ -114,7 +114,7 @@ export async function signThirteenthMonth(year: number, employeeId: string, step
       throw new Error(
         step === "released"
           ? "Only the Corporate Treasurer can release, and only after it's checked."
-          : "Only the Sr. Accounting Assistant can mark it as checked.",
+          : "Only the Chief Finance Officer can mark it as checked.",
       );
     throw new Error(error.message);
   }
