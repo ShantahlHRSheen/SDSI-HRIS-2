@@ -35,6 +35,10 @@ export default function ThirteenthMonthPayPage() {
   const [pickedYear, setYear] = useState<number | null>(null);
   const year = pickedYear ?? years.find((y) => payrollPeriods.some((p) => p.start.startsWith(String(y)) && attendancePeriodRecords.some((r) => r.periodId === p.id))) ?? years[0];
   const [search, setSearch] = useState("");
+  // Separated employees are still owed a pro-rated 13th month (with their
+  // final pay), so they're kept — but shown only when asked for.
+  const [show, setShow] = useState<"active" | "separated" | "all">("active");
+  const isActive = (e: { status: string }) => e.status === "active" || e.status === "on_leave";
 
   const { entries, error: entriesError, loaded, save, reset } = useThirteenthMonthEntries(year);
   const { signoffs, sign, signMany, withdraw } = useThirteenthMonthSignoffs(year);
@@ -53,7 +57,10 @@ export default function ThirteenthMonthPayPage() {
     () => computeThirteenthMonth({ year, employees, periods: payrollPeriods, linesByPeriod, leaveRequests, vlCreditsPerYear: vlCredits, entries, positionTitle }),
     [year, employees, payrollPeriods, linesByPeriod, leaveRequests, vlCredits, entries],
   );
-  const rows = allRows.filter((r) => `${fullName(r.employee)} ${r.employee.firstName} ${r.employee.lastName}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const separatedCount = allRows.filter((r) => !isActive(r.employee)).length;
+  const rows = allRows
+    .filter((r) => show === "all" || (show === "active") === isActive(r.employee))
+    .filter((r) => `${fullName(r.employee)} ${r.employee.firstName} ${r.employee.lastName}`.toLowerCase().includes(search.trim().toLowerCase()));
   const sum = (k: keyof Pick<ThirteenthMonthRow, "grossBasic" | "thirteenthMonth" | "monetizedVl" | "lastSalary" | "sss" | "philhealth" | "hdmf" | "total">) => round2(rows.reduce((s, r) => s + r[k], 0));
 
   const signaturesFor = (r: ThirteenthMonthRow): VoucherSignatureSet => {
@@ -164,6 +171,11 @@ export default function ThirteenthMonthPayPage() {
           ))}
         </select>
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search employee…" className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-1)] px-3 py-2 text-sm" />
+        <select value={show} onChange={(e) => setShow(e.target.value as typeof show)} className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-1)] px-3 py-2 text-sm" aria-label="Employees shown">
+          <option value="active">Active employees</option>
+          <option value="separated">Separated in {year} ({separatedCount}) — for final pay</option>
+          <option value="all">All</option>
+        </select>
         <button
           onClick={() => setPrinting("all")}
           disabled={!rows.some((r) => r.total !== 0) || !loaded}
@@ -265,6 +277,7 @@ export default function ThirteenthMonthPayPage() {
                     </td>
                     <td className="px-2 py-1.5 whitespace-nowrap text-[var(--text-primary)]">
                       {fullName(r.employee)}
+                      {!isActive(r.employee) && <span className="ml-1.5 rounded bg-[var(--gridline)]/60 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] uppercase">{r.employee.status.replace("_", " ")}</span>}
                       {r.edited && <span className="ml-1.5 rounded bg-[var(--status-warning)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--status-warning)]">EDITED</span>}
                     </td>
                     <td className="max-w-[180px] truncate px-2 py-1.5 text-xs text-[var(--text-secondary)]">{r.designation}</td>
