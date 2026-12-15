@@ -29,9 +29,18 @@ update thirteenth_month_entries t
        as v(employee_id, rate)
  where t.year = 2026 and t.employee_id = v.employee_id;
 
+-- Romelito Domecillo: monthly 25,000 = basic 12,500 every cut-off (Jan-Dec); lates stay as paid
+update thirteenth_month_entries t
+   set months = t.months || (
+         select jsonb_object_agg(m::text,
+                  coalesce(t.months->(m::text), '{}'::jsonb) || '{"b1":12500,"b2":12500}'::jsonb)
+           from generate_series(1, 12) m),
+       updated_by = 'Evangelista - Sheena - A.', updated_at = now()
+ where t.year = 2026 and t.employee_id = 'emp-022';
+
 -- Arnie Pangilinan (Mar 16-31 = 6,742) is already as HR wants: no change.
 
 select employee_id, daily_rate, months->'4' as apr, months->'5' as may, months->'8' as aug
   from thirteenth_month_entries
- where year = 2026 and employee_id in ('emp-064','emp-037','emp-053','emp-054','emp-051','emp-066')
+ where year = 2026 and employee_id in ('emp-064','emp-037','emp-053','emp-054','emp-051','emp-066','emp-022')
  order by employee_id;
