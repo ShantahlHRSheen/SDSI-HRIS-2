@@ -31,6 +31,8 @@ const toEntry = (r: Row): ThirteenthMonthEntry => ({
   sss: Number(r.sss ?? 0),
   philhealth: Number(r.philhealth ?? 0),
   hdmf: Number(r.hdmf ?? 0),
+  // Only once phase 108 is run.
+  included: typeof r.included === "boolean" ? r.included : undefined,
   updatedBy: String(r.updated_by ?? ""),
   updatedAt: String(r.updated_at ?? ""),
 });
@@ -61,6 +63,7 @@ export async function saveThirteenthMonthEntry(e: ThirteenthMonthEntry, updatedB
         sss: e.sss,
         philhealth: e.philhealth,
         hdmf: e.hdmf,
+        ...(e.included !== undefined ? { included: e.included } : {}),
         updated_by: updatedBy,
         updated_at: new Date().toISOString(),
       },

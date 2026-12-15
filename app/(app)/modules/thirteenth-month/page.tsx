@@ -35,9 +35,11 @@ export default function ThirteenthMonthPayPage() {
   const [pickedYear, setYear] = useState<number | null>(null);
   const year = pickedYear ?? years.find((y) => payrollPeriods.some((p) => p.start.startsWith(String(y)) && attendancePeriodRecords.some((r) => r.periodId === p.id))) ?? years[0];
   const [search, setSearch] = useState("");
-  // Separated employees are still owed a pro-rated 13th month (with their
-  // final pay), so they're kept — but shown only when asked for.
-  const [show, setShow] = useState<"active" | "separated" | "all">("active");
+  // The 13th month list (phase 108): the employees in the year's latest
+  // payroll month (e.g. December), plus anyone HR adds (e.g. someone who
+  // resigned and gets it with their final pay). The rest of the year's
+  // payroll can still be shown.
+  const [show, setShow] = useState<"list" | "others" | "all">("list");
   const isActive = (e: { status: string }) => e.status === "active" || e.status === "on_leave";
 
   const { entries, error: entriesError, loaded, save, reset } = useThirteenthMonthEntries(year);
@@ -57,9 +59,21 @@ export default function ThirteenthMonthPayPage() {
     () => computeThirteenthMonth({ year, employees, periods: payrollPeriods, linesByPeriod, leaveRequests, vlCreditsPerYear: vlCredits, entries, positionTitle }),
     [year, employees, payrollPeriods, linesByPeriod, leaveRequests, vlCredits, entries],
   );
-  const separatedCount = allRows.filter((r) => !isActive(r.employee)).length;
+  const latestMonth = useMemo(() => {
+    const withLines = [...linesByPeriod.entries()].filter(([, ls]) => ls.length > 0).map(([id]) => payrollPeriods.find((p) => p.id === id)?.start.slice(0, 7) ?? "");
+    return withLines.sort().at(-1) ?? "";
+  }, [linesByPeriod, payrollPeriods]);
+  const inLatestMonth = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of payrollPeriods.filter((p) => latestMonth && p.start.startsWith(latestMonth))) for (const l of linesByPeriod.get(p.id) ?? []) ids.add(l.employeeId);
+    return ids;
+  }, [latestMonth, payrollPeriods, linesByPeriod]);
+  const monthName = latestMonth ? new Date(`${latestMonth}-01T00:00:00`).toLocaleString("en-US", { month: "long" }) : "";
+  const onList = (r: ThirteenthMonthRow) => inLatestMonth.has(r.employee.id) || r.included;
+  const listCount = allRows.filter(onList).length;
+  const addedCount = allRows.filter((r) => r.included && !inLatestMonth.has(r.employee.id)).length;
   const rows = allRows
-    .filter((r) => show === "all" || (show === "active") === isActive(r.employee))
+    .filter((r) => show === "all" || (show === "list") === onList(r))
     .filter((r) => `${fullName(r.employee)} ${r.employee.firstName} ${r.employee.lastName}`.toLowerCase().includes(search.trim().toLowerCase()));
   const sum = (k: keyof Pick<ThirteenthMonthRow, "grossBasic" | "thirteenthMonth" | "monetizedVl" | "lastSalary" | "sss" | "philhealth" | "hdmf" | "total">) => round2(rows.reduce((s, r) => s + r[k], 0));
 
@@ -172,9 +186,11 @@ export default function ThirteenthMonthPayPage() {
         </select>
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search employee…" className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-1)] px-3 py-2 text-sm" />
         <select value={show} onChange={(e) => setShow(e.target.value as typeof show)} className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-1)] px-3 py-2 text-sm" aria-label="Employees shown">
-          <option value="active">Active employees</option>
-          <option value="separated">Separated in {year} ({separatedCount}) — for final pay</option>
-          <option value="all">All</option>
+          <option value="list">
+            13th month list ({listCount}): {monthName} payroll{addedCount ? ` + ${addedCount} added` : ""}
+          </option>
+          <option value="others">Not on the list ({allRows.length - listCount})</option>
+          <option value="all">Everyone on the {year} payroll ({allRows.length})</option>
         </select>
         <button
           onClick={() => setPrinting("all")}
@@ -277,6 +293,7 @@ export default function ThirteenthMonthPayPage() {
                     </td>
                     <td className="px-2 py-1.5 whitespace-nowrap text-[var(--text-primary)]">
                       {fullName(r.employee)}
+                      {r.included && !inLatestMonth.has(r.employee.id) && <span className="ml-1.5 rounded bg-[var(--series-1)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--series-1)]">ADDED</span>}
                       {!isActive(r.employee) && <span className="ml-1.5 rounded bg-[var(--gridline)]/60 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] uppercase">{r.employee.status.replace("_", " ")}</span>}
                       {r.edited && <span className="ml-1.5 rounded bg-[var(--status-warning)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--status-warning)]">EDITED</span>}
                     </td>
@@ -441,6 +458,7 @@ function EditModal({
   const [dailyRate, setDailyRate] = useState(String(row.dailyRate));
   const [extra, setExtra] = useState({ lastSalary: String(row.lastSalary), sss: String(row.sss), philhealth: String(row.philhealth), hdmf: String(row.hdmf) });
   const [busy, setBusy] = useState(false);
+  const [included, setIncluded] = useState(entry.included === true);
 
   const netOf = (i: number) => {
     const [b1, l1, b2, l2] = cells[i].map((c) => toNum(c) ?? 0);
@@ -475,6 +493,7 @@ function EditModal({
       sss: toNum(extra.sss) ?? 0,
       philhealth: toNum(extra.philhealth) ?? 0,
       hdmf: toNum(extra.hdmf) ?? 0,
+      ...(entry.included !== undefined || included ? { included } : {}),
     });
     setBusy(false);
     if (ok) onClose();
@@ -547,6 +566,10 @@ function EditModal({
           </table>
         </div>
 
+        <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+          <input type="checkbox" checked={included} onChange={(e) => setIncluded(e.target.checked)} className="accent-[var(--series-1)]" />
+          Include on the 13th month list (e.g. resigned this year — paid with the final pay)
+        </label>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {field("Unused VL (days)", vlDays, setVlDays, `From leave records: ${row.vlDaysAuto}`)}
           {field("Daily rate", dailyRate, setDailyRate, `From payroll: ${peso(row.dailyRateAuto)}`)}

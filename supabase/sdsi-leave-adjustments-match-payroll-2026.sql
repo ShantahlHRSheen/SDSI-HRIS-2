@@ -12,17 +12,17 @@
 -- (Frank dela Cruz's 2 VL days paid in Jan–Jun aren't changed: he had no paid
 -- leave credits yet, and Jan–Jun is closed.)
 -- Running it again sets the same figures.
-insert into leave_credit_adjustments (employee_id, leave_type_id, period_key, days, note)
+insert into leave_credit_adjustments (employee_id, leave_type_id, period_key, days, note, updated_by)
 values
-  ('emp-039', 'lt-vl', '2026-H2', 0,    'Matched to payroll: 0 VL used Jul–Sep 2026'),
-  ('emp-039', 'lt-sl', '2026-H2', 0,    'Matched to payroll: 0 SL used Jul–Sep 2026'),
-  ('emp-010', 'lt-sl', '2026-H2', -1.5, 'Matched to payroll: 1.5 SL used Jul–Sep 2026'),
-  ('emp-007', 'lt-sl', '2026-H2', -1.5, 'Matched to payroll: 1.5 SL used Jul–Sep 2026'),
-  ('emp-051', 'lt-sl', '2026-H2', -1.5, 'Matched to payroll: 1.5 SL used Jul–Sep 2026'),
-  ('emp-056', 'lt-vl', '2026-H2', -2,   'Matched to payroll: 2 VL used Jul–Sep 2026'),
-  ('emp-056', 'lt-sl', '2026-H2', 0,    'Matched to payroll: 0 SL used Jul–Sep 2026')
+  ('emp-039', 'lt-vl', '2026-H2', 0,    'Matched to payroll: 0 VL used Jul–Sep 2026', 'emp-012'),
+  ('emp-039', 'lt-sl', '2026-H2', 0,    'Matched to payroll: 0 SL used Jul–Sep 2026', 'emp-012'),
+  ('emp-010', 'lt-sl', '2026-H2', -1.5, 'Matched to payroll: 1.5 SL used Jul–Sep 2026', 'emp-012'),
+  ('emp-007', 'lt-sl', '2026-H2', -1.5, 'Matched to payroll: 1.5 SL used Jul–Sep 2026', 'emp-012'),
+  ('emp-051', 'lt-sl', '2026-H2', -1.5, 'Matched to payroll: 1.5 SL used Jul–Sep 2026', 'emp-012'),
+  ('emp-056', 'lt-vl', '2026-H2', -2,   'Matched to payroll: 2 VL used Jul–Sep 2026', 'emp-012'),
+  ('emp-056', 'lt-sl', '2026-H2', 0,    'Matched to payroll: 0 SL used Jul–Sep 2026', 'emp-012')
 on conflict (employee_id, leave_type_id, period_key) do update
-  set days = excluded.days, note = excluded.note;
+  set days = excluded.days, note = excluded.note, updated_by = excluded.updated_by, updated_at = now();
 
 select e.first_name || ' ' || e.last_name as employee, a.leave_type_id, a.period_key, a.days, a.note
   from leave_credit_adjustments a join employees e on e.id = a.employee_id

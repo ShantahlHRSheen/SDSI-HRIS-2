@@ -38,6 +38,8 @@ export interface ThirteenthMonthEntry {
   sss: number;
   philhealth: number;
   hdmf: number;
+  // On the 13th month list even if not in the latest payroll month (phase 108).
+  included?: boolean;
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -61,6 +63,7 @@ export interface ThirteenthMonthRow {
   deductions: number;
   total: number;
   edited: boolean;
+  included: boolean; // HR added them to the 13th month list
 }
 
 export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -198,6 +201,7 @@ export function computeThirteenthMonth(input: {
       deductions,
       total,
       edited,
+      included: entry.included === true,
     });
   }
   return rows.sort((x, y) => x.employee.lastName.localeCompare(y.employee.lastName) || x.employee.firstName.localeCompare(y.employee.firstName));
