@@ -141,6 +141,9 @@ export interface CompanyConfig {
   siteLinks?: { name: string; url: string; about?: string }[];
   // Messages and Meetings (/chat, /meetings — phase 73) are on for this company.
   chat?: boolean;
+  // Time Clock (phase 112): branches whose employees clock in on their phone
+  // (selfie + 100 m geofence). HR always sees it. Empty / missing: off.
+  timeClockBranches?: string[];
   // A payroll import whose Net Pay is rounded (up to 5 centavos off) isn't
   // flagged; the HRIS keeps the exact net pay (lib/payroll-import.ts).
   payrollNetRounding?: boolean;
@@ -325,6 +328,8 @@ export const COMPANIES: Record<CompanyId, CompanyConfig> = {
     thirteenthMonthSecondCheckerRole: "cfo",
     thirteenthMonthSecondCheckedSignature: "thirteenth-checked-by",
     thirteenthMonthNoDeductions: true,
+    // Time Clock pilot: Cabanatuan first.
+    timeClockBranches: ["br-cbt"],
     emailHint: "you@shantahl.com.ph",
   },
   lsmbiz: {

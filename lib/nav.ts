@@ -55,6 +55,8 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Time & Attendance",
     items: [
       { label: "Attendance", href: "/modules/attendance", roles: ALL_ROLES, built: true },
+      // Only where the company has Time Clock branches: HR, and those branches' employees (components/Sidebar.tsx).
+      { label: "Time Clock", href: "/time-clock", roles: ALL_ROLES, built: true },
       { label: "Work From Home", href: "/wfh", roles: ALL_ROLES, built: true },
       { label: "Leave Management", href: "/modules/leave", roles: ALL_ROLES, built: true },
       { label: "Overtime", href: "/modules/overtime", roles: ALL_ROLES, built: true },
