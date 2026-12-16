@@ -30,6 +30,9 @@ export default function ThirteenthMonthPayPage() {
   // Who checks the 13th month, and which uploaded signature prints as Checked by.
   const checkerRole = currentCompany().thirteenthMonthCheckerRole ?? "cfo";
   const checkedSignature = currentCompany().thirteenthMonthCheckedSignature ?? "thirteenth-checked-by";
+  // A second Checked by (phase 111), if the company has one.
+  const secondCheckerRole = currentCompany().thirteenthMonthSecondCheckerRole;
+  const secondCheckedSignature = currentCompany().thirteenthMonthSecondCheckedSignature ?? "thirteenth-checked-by";
   const isHr = roles.includes("hr_admin");
 
   // Years with payroll, newest first; starts on the latest one.
@@ -85,28 +88,41 @@ export default function ThirteenthMonthPayPage() {
 
   const signaturesFor = (r: ThirteenthMonthRow): VoucherSignatureSet => {
     const checked = validSignoff(signoffs, r.employee.id, "checked", r.total);
+    const checked2 = secondCheckerRole ? validSignoff(signoffs, r.employee.id, "checked2", r.total) : null;
     const released = validSignoff(signoffs, r.employee.id, "released", r.total);
     return {
       prepared: signatures.urls["prepared-by"],
       checked: checked ? { url: signatures.urls[checkedSignature], at: checked.signedAt } : undefined,
+      checked2: checked2 ? { url: signatures.urls[secondCheckedSignature], at: checked2.signedAt } : undefined,
       released: released ? { url: signatures.urls["released-by"], at: released.signedAt } : undefined,
     };
   };
 
   const signable = rows.filter((r) => r.total !== 0).map((r) => ({ voucherKey: r.employee.id, total: r.total }));
-  const toCheck = roles.includes(checkerRole) ? signable.filter((v) => !validSignoff(signoffs, v.voucherKey, "checked", v.total)) : [];
+  // Checked = every Checked by has signed for the current total.
+  const isChecked = (key: string, total: number) =>
+    !!validSignoff(signoffs, key, "checked", total) && (!secondCheckerRole || !!validSignoff(signoffs, key, "checked2", total));
+  // My check step: the first checker's, else the second's.
+  const myCheckStep = roles.includes(checkerRole) ? "checked" : secondCheckerRole && roles.includes(secondCheckerRole) ? "checked2" : null;
+  const toCheck = myCheckStep ? signable.filter((v) => !validSignoff(signoffs, v.voucherKey, myCheckStep, v.total)) : [];
   const toRelease = roles.includes("treasurer")
-    ? signable.filter((v) => validSignoff(signoffs, v.voucherKey, "checked", v.total) && !validSignoff(signoffs, v.voucherKey, "released", v.total))
+    ? signable.filter((v) => isChecked(v.voucherKey, v.total) && !validSignoff(signoffs, v.voucherKey, "released", v.total))
     : [];
   const [bulkBusy, setBulkBusy] = useState(false);
-  const bulkSign = async (step: "checked" | "released", items: typeof signable) => {
-    if (!confirm(`Mark the 13th month pay of ${items.length} employee${items.length === 1 ? "" : "s"} for ${year} as ${step}? Your signature will print on ${items.length === 1 ? "the slip" : "their slips"}.`)) return;
+  const bulkSign = async (step: "checked" | "checked2" | "released", items: typeof signable) => {
+    if (!confirm(`Mark the 13th month pay of ${items.length} employee${items.length === 1 ? "" : "s"} for ${year} as ${step === "released" ? "released" : "checked"}? Your signature will print on ${items.length === 1 ? "the slip" : "their slips"}.`)) return;
     setBulkBusy(true);
     await signMany(step, items);
     setBulkBusy(false);
   };
   const status = (r: ThirteenthMonthRow) =>
-    validSignoff(signoffs, r.employee.id, "released", r.total) ? "Checked · Released" : validSignoff(signoffs, r.employee.id, "checked", r.total) ? "Checked" : "";
+    validSignoff(signoffs, r.employee.id, "released", r.total)
+      ? "Checked · Released"
+      : isChecked(r.employee.id, r.total)
+        ? "Checked"
+        : validSignoff(signoffs, r.employee.id, "checked", r.total) || (secondCheckerRole && validSignoff(signoffs, r.employee.id, "checked2", r.total))
+          ? "Checked (1 of 2)"
+          : "";
 
   // The copy released to the employee (My Payslips), if any.
   const releasedBy = new Map(released.map((x) => [x.employeeId, x]));
@@ -230,7 +246,7 @@ export default function ThirteenthMonthPayPage() {
         </button>
         {isRealAccount &&
           signatureKindsFor(roles, "thirteenth")
-            .filter((kind) => kind !== "thirteenth-checked-by" || checkedSignature === "thirteenth-checked-by")
+            .filter((kind) => kind !== "thirteenth-checked-by" || checkedSignature === "thirteenth-checked-by" || (!!secondCheckerRole && secondCheckedSignature === "thirteenth-checked-by"))
             .map((kind) => <SignatureControl key={kind} kind={kind} url={signatures.urls[kind]} onChanged={signatures.reload} hrView={isHr} />)}
         {loaded && toShareInitial.length > 0 && (
           <button
@@ -253,7 +269,7 @@ export default function ThirteenthMonthPayPage() {
           </button>
         )}
         {isRealAccount && loaded && toCheck.length > 0 && (
-          <button onClick={() => bulkSign("checked", toCheck)} disabled={bulkBusy} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
+          <button onClick={() => myCheckStep && bulkSign(myCheckStep, toCheck)} disabled={bulkBusy} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
             <BadgeCheck size={15} /> {bulkBusy ? "Saving…" : `Mark all as checked (${toCheck.length})`}
           </button>
         )}
@@ -444,7 +460,7 @@ export default function ThirteenthMonthPayPage() {
                 </button>
               )}
             </div>
-            {viewRow.total !== 0 && <SignoffBar voucherKey={viewRow.employee.id} total={viewRow.total} signoffs={signoffs} onSign={sign} onWithdraw={withdraw} checkerRole={checkerRole} />}
+            {viewRow.total !== 0 && <SignoffBar voucherKey={viewRow.employee.id} total={viewRow.total} signoffs={signoffs} onSign={sign} onWithdraw={withdraw} checkerRole={checkerRole} secondCheckerRole={secondCheckerRole} />}
             <div className="overflow-x-auto rounded-lg bg-white p-3">
               <div className="min-w-[560px]">
                 <ThirteenthMonthSlip row={toSlipData(viewRow)} signatures={signaturesFor(viewRow)} />

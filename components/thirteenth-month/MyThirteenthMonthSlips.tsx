@@ -54,10 +54,12 @@ export function MyThirteenthMonthSlips({ onLoaded }: { onLoaded?: (years: number
     if (s.slip.initial) return {};
     const mine = signoffs.filter((x) => x.periodId === String(s.year));
     const checked = validSignoff(mine, s.employeeId, "checked", s.total);
+    const checked2 = currentCompany().thirteenthMonthSecondCheckerRole ? validSignoff(mine, s.employeeId, "checked2", s.total) : null;
     const released = validSignoff(mine, s.employeeId, "released", s.total);
     return {
       prepared: signatures.urls["prepared-by"],
       checked: checked ? { url: signatures.urls[currentCompany().thirteenthMonthCheckedSignature ?? "thirteenth-checked-by"], at: checked.signedAt } : undefined,
+      checked2: checked2 ? { url: signatures.urls[currentCompany().thirteenthMonthSecondCheckedSignature ?? "thirteenth-checked-by"], at: checked2.signedAt } : undefined,
       released: released ? { url: signatures.urls["released-by"], at: released.signedAt } : undefined,
     };
   };

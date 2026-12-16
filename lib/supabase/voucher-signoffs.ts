@@ -4,7 +4,8 @@ import { getSupabaseClient } from "./client";
 // (supabase/migrate_phase24_voucher_signoffs.sql). The database fills in who
 // signed and when; signedTotal is the voucher total at that moment.
 
-export type SignoffStep = "checked" | "released";
+// "checked2": a second Checked by, on the 13th month only (phase 111).
+export type SignoffStep = "checked" | "checked2" | "released";
 
 export interface VoucherSignoff {
   periodId: string;

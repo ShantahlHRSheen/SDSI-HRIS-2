@@ -50,6 +50,10 @@ export interface CompanyConfig {
   // signature prints as Checked by (default: the CFO's own 13th month one).
   thirteenthMonthCheckerRole?: "cfo" | "treasurer";
   thirteenthMonthCheckedSignature?: "thirteenth-checked-by" | "released-by";
+  // A second Checked by (phase 111): who signs it, and whose signature prints.
+  // thirteenthMonthSignatories then lists Prepared, Checked, Checked, Released.
+  thirteenthMonthSecondCheckerRole?: "cfo" | "treasurer";
+  thirteenthMonthSecondCheckedSignature?: "thirteenth-checked-by" | "released-by";
   // Placeholder shown in the sign-in email box.
   emailHint: string;
   // Employee numbers of admin-only accounts: people who manage this
@@ -311,12 +315,15 @@ export const COMPANIES: Record<CompanyId, CompanyConfig> = {
     thirteenthMonthSignatories: [
       { role: "Prepared by", name: "Sheena A. Evangelista", title: "HR Manager" },
       { role: "Checked by", name: "Joan Mariette O. Santarina", title: "Corporate Treasurer" },
+      { role: "Checked by", name: "Maricris Barlinan", title: "Chief Finance Officer" },
       { role: "Released by", name: "Joan Mariette O. Santarina", title: "Corporate Treasurer" },
     ],
-    // The Corporate Treasurer checks and releases the 13th month (phase 110),
-    // with her one Released-by signature.
+    // Checked by the Corporate Treasurer (her Released-by signature) and the
+    // CFO (her 13th month signature); released by the Treasurer (phase 111).
     thirteenthMonthCheckerRole: "treasurer",
     thirteenthMonthCheckedSignature: "released-by",
+    thirteenthMonthSecondCheckerRole: "cfo",
+    thirteenthMonthSecondCheckedSignature: "thirteenth-checked-by",
     thirteenthMonthNoDeductions: true,
     emailHint: "you@shantahl.com.ph",
   },

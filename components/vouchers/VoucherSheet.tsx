@@ -125,6 +125,8 @@ export function VoucherSheet({
 export interface VoucherSignatureSet {
   prepared?: string;
   checked?: { url?: string; at: string };
+  // A second Checked by (13th month, phase 111).
+  checked2?: { url?: string; at: string };
   released?: { url?: string; at: string };
 }
 
