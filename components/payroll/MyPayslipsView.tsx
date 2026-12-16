@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useState } from "react";
 import { Printer, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { Modal } from "@/components/Modal";
@@ -54,6 +55,9 @@ export function MyPayslipsView({
   preview: { employee: Employee; period: PayrollPeriod; line: PayrollLine } | null;
   setPreview: (v: { employee: Employee; period: PayrollPeriod; line: PayrollLine } | null) => void;
 }) {
+  // Years with a 13th month slip (released or initial): the estimate is hidden for those.
+  const [slipYears, setSlipYears] = useState<number[]>([]);
+  const onSlipsLoaded = useCallback((years: number[]) => setSlipYears(years), []);
   if (!employee) return null;
   const emp = employee;
   // Oldest pay period first (January at the top), whatever order they were released in.
@@ -71,7 +75,7 @@ export function MyPayslipsView({
   return (
     <div>
       <PageHeader title="My Payslips" subtitle="Payslips released by HR/Payroll for each finalized payroll period." />
-      <EstimatedThirteenthMonth employee={emp} payrollPeriods={payrollPeriods} payslips={myPayslips} />
+      <EstimatedThirteenthMonth employee={emp} payrollPeriods={payrollPeriods} payslips={myPayslips} hidden={slipYears} />
       {myPayslips.length === 0 ? (
         <EmptyState icon={Wallet} title="No payslips released yet" description="Your payslip will appear here once HR/Payroll finalizes and releases a payroll period." />
       ) : (
@@ -106,7 +110,7 @@ export function MyPayslipsView({
         </div>
       )}
       <MyVoucherSlips />
-      <MyThirteenthMonthSlips />
+      <MyThirteenthMonthSlips onLoaded={onSlipsLoaded} />
       <PayslipPreviewModal preview={preview} onClose={() => setPreview(null)} />
     </div>
   );

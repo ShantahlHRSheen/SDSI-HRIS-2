@@ -224,6 +224,8 @@ export interface ThirteenthMonthSlipData {
   hdmf: number;
   deductions: number;
   total: number;
+  // Shared with the employee as the initial computation, before the release.
+  initial?: boolean;
 }
 
 export function toSlipData(r: ThirteenthMonthRow): ThirteenthMonthSlipData {
@@ -245,7 +247,8 @@ export function toSlipData(r: ThirteenthMonthRow): ThirteenthMonthSlipData {
   };
 }
 
-// Whether the released copy still matches the sheet.
+// Whether the employee's copy still matches the sheet (initial or released alike).
 export function sameSlip(a: ThirteenthMonthSlipData, b: ThirteenthMonthSlipData): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  const figures = (s: ThirteenthMonthSlipData) => JSON.stringify({ ...s, initial: undefined });
+  return figures(a) === figures(b);
 }

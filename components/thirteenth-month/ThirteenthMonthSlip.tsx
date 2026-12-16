@@ -45,6 +45,7 @@ export function ThirteenthMonthSlip({ row, signatures = {}, estimateAsOf }: { ro
       <div style={{ textAlign: "center", fontSize: "9pt", lineHeight: 1.5, marginBottom: "8px" }}>
         <div>{COMPANY_INFO.name.toUpperCase()}</div>
         <div>{estimateAsOf ? "ESTIMATED 13TH MONTH PAY" : "13TH MONTH PAY AND LEAVE CREDITS"}</div>
+        {row.initial && <div style={{ fontSize: "8pt", fontWeight: 700, color: "#b45309" }}>INITIAL COMPUTATION — NOT YET RELEASED</div>}
         {estimateAsOf && <div style={{ fontSize: "8pt" }}>From released payslips up to {estimateAsOf}</div>}
       </div>
       <table style={{ borderCollapse: "collapse", margin: "0 0 2px 0", fontSize: "8pt" }}>
@@ -167,6 +168,11 @@ export function ThirteenthMonthSlip({ row, signatures = {}, estimateAsOf }: { ro
         <div style={{ ...exact, margin: "14px 10px 0", padding: "6px 8px", border: "1px dashed #b45309", background: "#fffbeb", color: "#78350f", fontSize: "8pt", lineHeight: 1.5, textAlign: "center" }}>
           <b>ESTIMATE ONLY — NOT AN OFFICIAL SLIP.</b> Based on the payslips released so far this year; it grows with each payslip. The final 13th month pay, with leave
           credits and any deductions, is on the official slip released by HR.
+        </div>
+      ) : row.initial ? (
+        <div style={{ ...exact, margin: "14px 10px 0", padding: "6px 8px", border: "1px dashed #b45309", background: "#fffbeb", color: "#78350f", fontSize: "8pt", lineHeight: 1.5, textAlign: "center" }}>
+          <b>INITIAL COMPUTATION — NOT YET RELEASED.</b>{" "}This is HR&rsquo;s initial computation of your 13th month pay and leave credits, shared for your
+          information. It may still change; the official slip, checked and signed, is released by HR.
         </div>
       ) : (
       <>

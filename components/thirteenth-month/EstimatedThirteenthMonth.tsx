@@ -18,7 +18,18 @@ import type { Employee, GeneratedPayslip, PayrollPeriod } from "@/lib/types";
 // absences / undertime, from each released payslip of the year (the latest
 // copy per pay period), ÷ 12. "View slip" shows it on the 13th month slip
 // layout, marked as an estimate.
-export function EstimatedThirteenthMonth({ employee, payrollPeriods, payslips }: { employee: Employee; payrollPeriods: PayrollPeriod[]; payslips: GeneratedPayslip[] }) {
+// `hidden`: years HR already shared a slip for (initial or released) — no estimate then.
+export function EstimatedThirteenthMonth({
+  employee,
+  payrollPeriods,
+  payslips,
+  hidden = [],
+}: {
+  employee: Employee;
+  payrollPeriods: PayrollPeriod[];
+  payslips: GeneratedPayslip[];
+  hidden?: number[];
+}) {
   const [open, setOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const stopPrinting = useCallback(() => setPrinting(false), []);
@@ -53,7 +64,7 @@ export function EstimatedThirteenthMonth({ employee, payrollPeriods, payslips }:
   const grossBasic = round2(slipMonths.reduce((s, m) => s + m.net, 0));
   const estimated = round2(grossBasic / 12);
   const lastCovered = [...latestPerPeriod.keys()].map((id) => periodById.get(id)!.end).sort().pop();
-  if (!(estimated > 0) || !lastCovered) return null;
+  if (!(estimated > 0) || !lastCovered || hidden.includes(Number(year))) return null;
 
   const slip: ThirteenthMonthSlipData = {
     name: `${employee.firstName} ${employee.lastName}`,

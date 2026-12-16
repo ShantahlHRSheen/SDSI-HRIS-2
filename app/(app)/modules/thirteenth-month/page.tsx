@@ -104,12 +104,30 @@ export default function ThirteenthMonthPayPage() {
 
   // The copy released to the employee (My Payslips), if any.
   const releasedBy = new Map(released.map((x) => [x.employeeId, x]));
+  // An "initial" copy is the computation shared before the release (shown to
+  // the employee as not yet released).
   const releaseState = (r: ThirteenthMonthRow) => {
     const copy = releasedBy.get(r.employee.id);
-    return !copy ? "none" : sameSlip(copy.slip, toSlipData(r)) ? "current" : "outdated";
+    if (!copy) return "none";
+    const same = sameSlip(copy.slip, toSlipData(r));
+    return copy.slip.initial ? (same ? "initial" : "initial-outdated") : same ? "current" : "outdated";
   };
   const toRelease13 = canManage ? rows.filter((r) => r.total !== 0 && releaseState(r) !== "current") : [];
   const [releasing, setReleasing] = useState(false);
+  // Initial computation: employees on the list with no copy yet, or whose shared
+  // initial copy no longer matches (a released slip is left as it is).
+  const toShareInitial = canManage ? rows.filter((r) => onList(r) && r.total !== 0 && ["none", "initial-outdated"].includes(releaseState(r))) : [];
+  const shareInitial = async (items: ThirteenthMonthRow[]) => {
+    if (
+      !confirm(
+        `Show the ${year} initial 13th month computation to ${items.length} employee${items.length === 1 ? "" : "s"}? Each sees only their own, under My Payslips, marked "Initial computation — not yet released". Release it later as usual.`,
+      )
+    )
+      return;
+    setReleasing(true);
+    await release(items.map((r) => ({ employeeId: r.employee.id, slip: { ...toSlipData(r), initial: true } })));
+    setReleasing(false);
+  };
   const releaseRows = async (items: ThirteenthMonthRow[], ask = true) => {
     if (ask && !confirm(`Release the ${year} 13th month slip${items.length === 1 ? "" : "s"} of ${items.length} employee${items.length === 1 ? "" : "s"}? They'll see ${items.length === 1 ? "it" : "their own"} under My Payslips.`)) return;
     setReleasing(true);
@@ -209,6 +227,16 @@ export default function ThirteenthMonthPayPage() {
         </button>
         {isRealAccount &&
           signatureKindsFor(roles, "thirteenth").map((kind) => <SignatureControl key={kind} kind={kind} url={signatures.urls[kind]} onChanged={signatures.reload} hrView={isHr} />)}
+        {loaded && toShareInitial.length > 0 && (
+          <button
+            onClick={() => shareInitial(toShareInitial)}
+            disabled={releasing}
+            title="Each employee on the 13th month list sees this exact computation under My Payslips, marked as the initial computation, not yet released."
+            className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-40"
+          >
+            <Send size={15} /> {releasing ? "Sharing…" : `Show initial computation to employees (${toShareInitial.length})`}
+          </button>
+        )}
         {loaded && toRelease13.length > 0 && (
           <button
             onClick={() => releaseRows(toRelease13)}
@@ -317,6 +345,8 @@ export default function ThirteenthMonthPayPage() {
                       <span className="text-[var(--status-good)]">{status(r)}</span>
                       {releaseState(r) === "current" && <span className="block text-[var(--text-muted)]">Released to employee</span>}
                       {releaseState(r) === "outdated" && <span className="block text-[var(--status-warning)]">Employee copy out of date</span>}
+                      {releaseState(r) === "initial" && <span className="block text-[var(--text-muted)]">Initial computation shown</span>}
+                      {releaseState(r) === "initial-outdated" && <span className="block text-[var(--status-warning)]">Initial computation out of date</span>}
                     </td>
                     <td className="px-2 py-1.5">
                       <div className="flex justify-end gap-1">
