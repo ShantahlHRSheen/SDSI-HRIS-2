@@ -33,6 +33,8 @@ const toEntry = (r: Row): ThirteenthMonthEntry => ({
   hdmf: Number(r.hdmf ?? 0),
   // Only once phase 108 is run.
   included: typeof r.included === "boolean" ? r.included : undefined,
+  // Only once phase 109 is run.
+  vlRecord: (r.vl_record as ThirteenthMonthEntry["vlRecord"]) ?? null,
   updatedBy: String(r.updated_by ?? ""),
   updatedAt: String(r.updated_at ?? ""),
 });
