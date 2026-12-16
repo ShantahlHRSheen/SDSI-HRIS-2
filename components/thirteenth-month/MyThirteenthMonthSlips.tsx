@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Gift, Printer } from "lucide-react";
 import { useHris } from "@/lib/store";
+import { currentCompany } from "@/lib/companies";
 import { Modal } from "@/components/Modal";
 import { formatDate } from "@/lib/helpers";
 import { ThirteenthMonthSlip, ThirteenthMonthVlPage } from "@/components/thirteenth-month/ThirteenthMonthSlip";
@@ -56,7 +57,7 @@ export function MyThirteenthMonthSlips({ onLoaded }: { onLoaded?: (years: number
     const released = validSignoff(mine, s.employeeId, "released", s.total);
     return {
       prepared: signatures.urls["prepared-by"],
-      checked: checked ? { url: signatures.urls["thirteenth-checked-by"], at: checked.signedAt } : undefined,
+      checked: checked ? { url: signatures.urls[currentCompany().thirteenthMonthCheckedSignature ?? "thirteenth-checked-by"], at: checked.signedAt } : undefined,
       released: released ? { url: signatures.urls["released-by"], at: released.signedAt } : undefined,
     };
   };
