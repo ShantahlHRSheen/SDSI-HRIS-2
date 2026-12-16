@@ -8,6 +8,7 @@ import { useHris } from "@/lib/store";
 import { TODAY } from "@/lib/mock-data";
 import { PageHeader } from "@/components/PageHeader";
 import { NeedsYourAction } from "@/components/dashboard/NeedsYourAction";
+import { MyTimeClock } from "@/components/time-clock/MyTimeClock";
 import { StatTile } from "@/components/StatTile";
 import { Badge } from "@/components/Badge";
 import { HBarChart } from "@/components/charts/HBarChart";
@@ -155,6 +156,7 @@ export default function DashboardPage() {
         title={variant === "team" ? `Team Dashboard — ${currentEmployee ? branchName(currentEmployee.branchId) : ""}` : "Executive Dashboard"}
         subtitle={`As of ${formatDate(TODAY)} · Company-wide unless noted`}
       />
+      <MyTimeClock heading />
       <NeedsYourAction />
 
       {/* --- Monthly Employer Payroll Expense -------------------------------- */}
@@ -378,6 +380,7 @@ function PersonalDashboard({ employees, announcements }: { employees: Employee[]
   return (
     <div>
       <PageHeader title={`Welcome, ${currentUser?.name?.split(" ")[0]}`} subtitle="Your personal HRIS snapshot" />
+      <MyTimeClock heading />
       <div className="mb-4">
         <NeedsYourAction />
       </div>
