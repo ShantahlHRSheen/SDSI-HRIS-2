@@ -71,6 +71,8 @@ export interface CompanyConfig {
   // 13th month pay counts the Cash Allowance (Other Allowance 1 in the
   // payroll) along with basic pay.
   thirteenthMonthCashAllowance?: boolean;
+  // 13th month slip and sheet without Last Salary, SSS, PhilHealth and Pag-IBIG.
+  thirteenthMonthNoDeductions?: boolean;
   // Each cutoff's Other Allowance, by employee number, for the people whose
   // amount is always the same. When an uploaded payroll file has no Other
   // Allowance column, this much of the ALLOWANCE is Other Allowance and the
@@ -307,6 +309,7 @@ export const COMPANIES: Record<CompanyId, CompanyConfig> = {
       { role: "Checked by", name: "Maricris Barlinan", title: "Chief Finance Officer" },
       { role: "Released by", name: "Joan Mariette O. Santarina", title: "Corporate Treasurer" },
     ],
+    thirteenthMonthNoDeductions: true,
     emailHint: "you@shantahl.com.ph",
   },
   lsmbiz: {

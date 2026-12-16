@@ -8,6 +8,7 @@ import { StatTile } from "@/components/StatTile";
 import { EmptyState } from "@/components/EmptyState";
 import { Modal } from "@/components/Modal";
 import { formatCurrencyCompact, fullName, positionTitle } from "@/lib/helpers";
+import { currentCompany } from "@/lib/companies";
 import { toCsv, downloadCsv } from "@/lib/monthly-analytics";
 import { computePayrollForPeriod, type PayrollLine } from "@/lib/payroll";
 import { computeThirteenthMonth, emptyEntry, MONTH_NAMES, round2, sameSlip, toSlipData, type MonthFigures, type ThirteenthMonthEntry, type ThirteenthMonthRow } from "@/lib/thirteenth-month";
@@ -21,6 +22,8 @@ const MANAGE_ROLES = ["hr_admin", "payroll_officer"];
 const peso = (n: number) => n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function ThirteenthMonthPayPage() {
+  // SDSI: no Last Salary / SSS / PhilHealth / Pag-IBIG columns.
+  const NO_DEDUCTIONS = !!currentCompany().thirteenthMonthNoDeductions;
   const { employees, attendancePeriodRecords, overtimeRequests, payrollLineOverrides, payrollPeriods, salaryAdjustments, leaveRequests, leaveTypes, currentUser, isRealAccount } = useHris();
   const roles = currentUser?.roles ?? [];
   const canManage = roles.some((r) => MANAGE_ROLES.includes(r));
@@ -159,7 +162,7 @@ export default function ThirteenthMonthPayPage() {
 
   function exportCsv() {
     const csv = toCsv(
-      ["Employee", "Designation", ...MONTH_NAMES, "Gross Basic Pay", "13th Month", "Unused VL (days)", "Daily Rate", "Monetized VL", "Last Salary", "SSS", "PhilHealth", "Pag-IBIG", "Total"],
+      ["Employee", "Designation", ...MONTH_NAMES, "Gross Basic Pay", "13th Month", "Unused VL (days)", "Daily Rate", "Monetized VL", ...(NO_DEDUCTIONS ? [] : ["Last Salary", "SSS", "PhilHealth", "Pag-IBIG"]), "Total"],
       rows.map((r) => [
         fullName(r.employee),
         r.designation,
@@ -169,10 +172,7 @@ export default function ThirteenthMonthPayPage() {
         r.vlDays,
         r.dailyRate,
         r.monetizedVl,
-        r.lastSalary,
-        r.sss,
-        r.philhealth,
-        r.hdmf,
+        ...(NO_DEDUCTIONS ? [] : [r.lastSalary, r.sss, r.philhealth, r.hdmf]),
         r.total,
       ]),
     );
@@ -298,10 +298,14 @@ export default function ThirteenthMonthPayPage() {
                   <th className={th}>Unused VL</th>
                   <th className={th}>Daily rate</th>
                   <th className={th}>Monetized VL</th>
-                  <th className={th}>Last salary</th>
-                  <th className={th}>SSS</th>
-                  <th className={th}>PhilHealth</th>
-                  <th className={th}>Pag-IBIG</th>
+                  {!NO_DEDUCTIONS && (
+                    <>
+                      <th className={th}>Last salary</th>
+                      <th className={th}>SSS</th>
+                      <th className={th}>PhilHealth</th>
+                      <th className={th}>Pag-IBIG</th>
+                    </>
+                  )}
                   <th className={th}>Total</th>
                   <th className={`${th} text-left`}>Status</th>
                   <th className={th}></th>
@@ -336,10 +340,14 @@ export default function ThirteenthMonthPayPage() {
                     <td className={td}>{r.vlDays}</td>
                     <td className={td}>{peso(r.dailyRate)}</td>
                     <td className={td}>{peso(r.monetizedVl)}</td>
-                    <td className={td}>{r.lastSalary ? peso(r.lastSalary) : "—"}</td>
-                    <td className={td}>{r.sss ? `-${peso(r.sss)}` : "—"}</td>
-                    <td className={td}>{r.philhealth ? `-${peso(r.philhealth)}` : "—"}</td>
-                    <td className={td}>{r.hdmf ? `-${peso(r.hdmf)}` : "—"}</td>
+                    {!NO_DEDUCTIONS && (
+                      <>
+                        <td className={td}>{r.lastSalary ? peso(r.lastSalary) : "—"}</td>
+                        <td className={td}>{r.sss ? `-${peso(r.sss)}` : "—"}</td>
+                        <td className={td}>{r.philhealth ? `-${peso(r.philhealth)}` : "—"}</td>
+                        <td className={td}>{r.hdmf ? `-${peso(r.hdmf)}` : "—"}</td>
+                      </>
+                    )}
                     <td className={`${td} font-semibold text-[var(--text-primary)]`}>{peso(r.total)}</td>
                     <td className="px-2 py-1.5 text-xs whitespace-nowrap">
                       <span className="text-[var(--status-good)]">{status(r)}</span>
@@ -378,10 +386,14 @@ export default function ThirteenthMonthPayPage() {
                   <td />
                   <td />
                   <td className="tabular px-2 py-2 text-right">{peso(sum("monetizedVl"))}</td>
-                  <td className="tabular px-2 py-2 text-right">{peso(sum("lastSalary"))}</td>
-                  <td className="tabular px-2 py-2 text-right">{peso(sum("sss"))}</td>
-                  <td className="tabular px-2 py-2 text-right">{peso(sum("philhealth"))}</td>
-                  <td className="tabular px-2 py-2 text-right">{peso(sum("hdmf"))}</td>
+                  {!NO_DEDUCTIONS && (
+                    <>
+                      <td className="tabular px-2 py-2 text-right">{peso(sum("lastSalary"))}</td>
+                      <td className="tabular px-2 py-2 text-right">{peso(sum("sss"))}</td>
+                      <td className="tabular px-2 py-2 text-right">{peso(sum("philhealth"))}</td>
+                      <td className="tabular px-2 py-2 text-right">{peso(sum("hdmf"))}</td>
+                    </>
+                  )}
                   <td className="tabular px-2 py-2 text-right">{peso(sum("total"))}</td>
                   <td colSpan={2} />
                 </tr>
@@ -482,6 +494,7 @@ function EditModal({
   onSave: (e: ThirteenthMonthEntry) => Promise<boolean>;
   onReset: () => Promise<boolean>;
 }) {
+  const NO_DEDUCTIONS = !!currentCompany().thirteenthMonthNoDeductions;
   const [designation, setDesignation] = useState(row.designation);
   const [cells, setCells] = useState(() => row.months.map((m) => KEYS.map((k) => String(m[k]))));
   const [vlDays, setVlDays] = useState(String(row.vlDays));
@@ -607,10 +620,14 @@ function EditModal({
             Monetized VL
             <div className="tabular mt-1 py-1 text-right text-sm text-[var(--text-primary)]">{peso(monetized)}</div>
           </div>
-          {field("Last salary (add)", extra.lastSalary, (v) => setExtra((x) => ({ ...x, lastSalary: v })))}
-          {field("SSS (deduct)", extra.sss, (v) => setExtra((x) => ({ ...x, sss: v })))}
-          {field("PhilHealth (deduct)", extra.philhealth, (v) => setExtra((x) => ({ ...x, philhealth: v })))}
-          {field("Pag-IBIG (deduct)", extra.hdmf, (v) => setExtra((x) => ({ ...x, hdmf: v })))}
+          {!NO_DEDUCTIONS && (
+            <>
+              {field("Last salary (add)", extra.lastSalary, (v) => setExtra((x) => ({ ...x, lastSalary: v })))}
+              {field("SSS (deduct)", extra.sss, (v) => setExtra((x) => ({ ...x, sss: v })))}
+              {field("PhilHealth (deduct)", extra.philhealth, (v) => setExtra((x) => ({ ...x, philhealth: v })))}
+              {field("Pag-IBIG (deduct)", extra.hdmf, (v) => setExtra((x) => ({ ...x, hdmf: v })))}
+            </>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3">
