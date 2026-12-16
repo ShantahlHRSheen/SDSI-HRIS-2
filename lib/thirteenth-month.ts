@@ -27,6 +27,21 @@ export interface MonthFigures {
 }
 export type MonthOverride = Partial<Record<keyof MonthFigures, number | null>>;
 
+// The employee's VL for the year (phase 109), shown on page 2 of the slip:
+// VL used per cut-off ([1-15, 16-end] per month) and, per half year, the
+// credits, used and balance.
+export interface VlHalf {
+  credits: number;
+  used: number;
+  balance: number;
+}
+export interface VlRecord {
+  cut: [number, number][];
+  h1: VlHalf;
+  h2: VlHalf;
+  remaining: number;
+}
+
 export interface ThirteenthMonthEntry {
   year: number;
   employeeId: string;
@@ -40,6 +55,8 @@ export interface ThirteenthMonthEntry {
   hdmf: number;
   // On the 13th month list even if not in the latest payroll month (phase 108).
   included?: boolean;
+  // VL used and balance for page 2 of the slip (phase 109).
+  vlRecord?: VlRecord | null;
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -64,6 +81,7 @@ export interface ThirteenthMonthRow {
   total: number;
   edited: boolean;
   included: boolean; // HR added them to the 13th month list
+  vlRecord: VlRecord | null;
 }
 
 export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -202,6 +220,7 @@ export function computeThirteenthMonth(input: {
       total,
       edited,
       included: entry.included === true,
+      vlRecord: entry.vlRecord ?? null,
     });
   }
   return rows.sort((x, y) => x.employee.lastName.localeCompare(y.employee.lastName) || x.employee.firstName.localeCompare(y.employee.firstName));
@@ -226,6 +245,8 @@ export interface ThirteenthMonthSlipData {
   total: number;
   // Shared with the employee as the initial computation, before the release.
   initial?: boolean;
+  // Page 2: VL used and balance.
+  vlRecord?: VlRecord;
 }
 
 export function toSlipData(r: ThirteenthMonthRow): ThirteenthMonthSlipData {
@@ -244,6 +265,7 @@ export function toSlipData(r: ThirteenthMonthRow): ThirteenthMonthSlipData {
     hdmf: r.hdmf,
     deductions: r.deductions,
     total: r.total,
+    ...(r.vlRecord ? { vlRecord: r.vlRecord } : {}),
   };
 }
 

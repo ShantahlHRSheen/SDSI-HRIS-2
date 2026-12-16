@@ -12,7 +12,7 @@ import { currentCompany } from "@/lib/companies";
 import { toCsv, downloadCsv } from "@/lib/monthly-analytics";
 import { computePayrollForPeriod, type PayrollLine } from "@/lib/payroll";
 import { computeThirteenthMonth, emptyEntry, MONTH_NAMES, round2, sameSlip, toSlipData, type MonthFigures, type ThirteenthMonthEntry, type ThirteenthMonthRow } from "@/lib/thirteenth-month";
-import { ThirteenthMonthSlip } from "@/components/thirteenth-month/ThirteenthMonthSlip";
+import { ThirteenthMonthSlip, ThirteenthMonthVlPage } from "@/components/thirteenth-month/ThirteenthMonthSlip";
 import { useReleasedThirteenthMonthSlips, useThirteenthMonthEntries, useThirteenthMonthSignoffs } from "@/components/thirteenth-month/useThirteenthMonth";
 import { SignatureControl, SignoffBar, signatureKindsFor, useVoucherSignatures, validSignoff } from "@/components/vouchers/VoucherSignatures";
 import { PrintPage, PrintStack } from "@/components/vouchers/PrintStack";
@@ -443,6 +443,11 @@ export default function ThirteenthMonthPayPage() {
             <div className="overflow-x-auto rounded-lg bg-white p-3">
               <div className="min-w-[560px]">
                 <ThirteenthMonthSlip row={toSlipData(viewRow)} signatures={signaturesFor(viewRow)} />
+                {viewRow.vlRecord && (
+                  <div className="mt-4">
+                    <ThirteenthMonthVlPage row={toSlipData(viewRow)} />
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -462,11 +467,18 @@ export default function ThirteenthMonthPayPage() {
 
       {printing && (
         <PrintStack onDone={stopPrinting}>
-          {printRows.map((r) => (
+          {printRows.flatMap((r) => [
             <PrintPage key={r.employee.id}>
               <ThirteenthMonthSlip row={toSlipData(r)} signatures={signaturesFor(r)} />
-            </PrintPage>
-          ))}
+            </PrintPage>,
+            ...(r.vlRecord
+              ? [
+                  <PrintPage key={`${r.employee.id}-vl`}>
+                    <ThirteenthMonthVlPage row={toSlipData(r)} />
+                  </PrintPage>,
+                ]
+              : []),
+          ])}
         </PrintStack>
       )}
     </div>

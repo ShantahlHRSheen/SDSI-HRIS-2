@@ -5,7 +5,7 @@ import { Gift, Printer } from "lucide-react";
 import { useHris } from "@/lib/store";
 import { Modal } from "@/components/Modal";
 import { formatDate } from "@/lib/helpers";
-import { ThirteenthMonthSlip } from "@/components/thirteenth-month/ThirteenthMonthSlip";
+import { ThirteenthMonthSlip, ThirteenthMonthVlPage } from "@/components/thirteenth-month/ThirteenthMonthSlip";
 import { PrintPage, PrintStack } from "@/components/vouchers/PrintStack";
 import { DownloadPdfButton, PdfPage } from "@/components/pdf/DownloadPdfButton";
 import { useVoucherSignatures, validSignoff } from "@/components/vouchers/VoucherSignatures";
@@ -120,11 +120,21 @@ export function MyThirteenthMonthSlips({ onLoaded }: { onLoaded?: (years: number
                 <PdfPage>
                   <ThirteenthMonthSlip row={open.slip} signatures={signaturesFor(open)} />
                 </PdfPage>
+                {open.slip.vlRecord && (
+                  <PdfPage>
+                    <ThirteenthMonthVlPage row={open.slip} />
+                  </PdfPage>
+                )}
               </DownloadPdfButton>
             </div>
             <div className="overflow-x-auto rounded-lg bg-white p-3">
               <div className="min-w-[560px]">
                 <ThirteenthMonthSlip row={open.slip} signatures={signaturesFor(open)} />
+                {open.slip.vlRecord && (
+                  <div className="mt-4">
+                    <ThirteenthMonthVlPage row={open.slip} />
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -135,6 +145,11 @@ export function MyThirteenthMonthSlips({ onLoaded }: { onLoaded?: (years: number
           <PrintPage>
             <ThirteenthMonthSlip row={open.slip} signatures={signaturesFor(open)} />
           </PrintPage>
+          {open.slip.vlRecord && (
+            <PrintPage>
+              <ThirteenthMonthVlPage row={open.slip} />
+            </PrintPage>
+          )}
         </PrintStack>
       )}
     </div>
