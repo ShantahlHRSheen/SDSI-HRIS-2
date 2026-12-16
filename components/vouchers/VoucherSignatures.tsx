@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, PenLine, Trash2, Undo2 } from "lucide-react";
+import { BadgeCheck, PenLine, Signature, Trash2, Undo2 } from "lucide-react";
+import { SignaturePadModal } from "@/components/forms/SignaturePad";
 import { useHris } from "@/lib/store";
 import { prepareSignature } from "@/lib/id-images";
 import { reportSaveError } from "@/lib/save-errors";
@@ -48,11 +49,25 @@ export function useVoucherSignatures() {
   return { urls, reload };
 }
 
-// Upload / replace / remove one signature (a photo of a signature on white
-// paper; the background is removed automatically, as on the ID card).
-export function SignatureControl({ kind, url, onChanged, hrView }: { kind: SignatureKind; url: string | undefined; onChanged: () => void; hrView: boolean }) {
+// Upload (a photo of a signature on white paper; the background is removed
+// automatically, as on the ID card), draw, replace or remove one signature.
+// `canDraw`: also offer drawing it on screen (13th month page).
+export function SignatureControl({
+  kind,
+  url,
+  onChanged,
+  hrView,
+  canDraw = false,
+}: {
+  kind: SignatureKind;
+  url: string | undefined;
+  onChanged: () => void;
+  hrView: boolean;
+  canDraw?: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const label = hrView ? { "prepared-by": "Prepared by", "checked-by": "Checked by", "released-by": "Released by", "thirteenth-checked-by": "Checked by (13th month)" }[kind] + " signature" : SIGNATURE_OWNER[kind].label;
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
@@ -68,6 +83,12 @@ export function SignatureControl({ kind, url, onChanged, hrView }: { kind: Signa
     } finally {
       setBusy(false);
     }
+  }
+
+  // Drawn on screen: saved the same way as an uploaded photo. Errors show in the pad.
+  async function saveDrawn(png: Blob) {
+    await uploadSignature(kind, await prepareSignature(png));
+    onChanged();
   }
 
   async function remove() {
@@ -100,6 +121,17 @@ export function SignatureControl({ kind, url, onChanged, hrView }: { kind: Signa
       >
         <PenLine size={13} /> {busy ? "Saving…" : url ? "Replace" : "Upload"}
       </button>
+      {canDraw && (
+        <button
+          type="button"
+          onClick={() => setDrawing(true)}
+          disabled={busy}
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-40"
+        >
+          <Signature size={13} /> Draw
+        </button>
+      )}
+      {drawing && <SignaturePadModal onClose={() => setDrawing(false)} onSave={saveDrawn} />}
       {url && (
         <button
           type="button"
