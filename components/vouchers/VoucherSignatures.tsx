@@ -188,6 +188,7 @@ export function SignoffBar({
   onWithdraw,
   disabled,
   checkerRole = "sr_accounting_assistant",
+  secondCheckerRole,
 }: {
   voucherKey: string;
   total: number;
@@ -197,16 +198,22 @@ export function SignoffBar({
   disabled?: boolean;
   // Who marks it as checked: the Sr. Accounting Assistant (vouchers), or the CFO (13th month).
   checkerRole?: Role;
+  // A second Checked by (13th month, phase 111); released waits for both.
+  secondCheckerRole?: Role;
 }) {
   const { currentUser, currentEmployee, isRealAccount } = useHris();
   if (!isRealAccount) return null;
   const roles = currentUser?.roles ?? [];
   const isHr = roles.includes("hr_admin");
+  const who = (r: Role) => ({ cfo: "CFO", treasurer: "Treasurer" } as Partial<Record<Role, string>>)[r] ?? r;
   const steps: { step: SignoffStep; label: string; action: string; canSign: boolean }[] = [
-    { step: "checked", label: "Checked", action: "Mark as checked", canSign: roles.includes(checkerRole) },
+    { step: "checked", label: secondCheckerRole ? `Checked (${who(checkerRole)})` : "Checked", action: "Mark as checked", canSign: roles.includes(checkerRole) },
+    ...(secondCheckerRole
+      ? [{ step: "checked2" as const, label: `Checked (${who(secondCheckerRole)})`, action: "Mark as checked", canSign: roles.includes(secondCheckerRole) }]
+      : []),
     { step: "released", label: "Released", action: "Mark as released", canSign: roles.includes("treasurer") },
   ];
-  const checked = validSignoff(signoffs, voucherKey, "checked", total);
+  const checked = validSignoff(signoffs, voucherKey, "checked", total) && (!secondCheckerRole || validSignoff(signoffs, voucherKey, "checked2", total));
 
   return (
     <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -223,7 +230,7 @@ export function SignoffBar({
               </span>
             ) : any ? (
               <span className="text-[var(--status-warning)]" title={`${label} by ${any.signedByName} when the total was ${any.signedTotal.toFixed(2)}`}>
-                Changed since {label.toLowerCase()} — needs {label === "Checked" ? "re-checking" : "re-releasing"}
+                Changed since {label.toLowerCase()} — needs {label.startsWith("Checked") ? "re-checking" : "re-releasing"}
               </span>
             ) : (
               <span className="text-[var(--text-muted)]">Not yet {label.toLowerCase()}</span>

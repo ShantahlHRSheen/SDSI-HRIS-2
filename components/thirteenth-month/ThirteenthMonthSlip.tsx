@@ -19,10 +19,16 @@ const blankIfZero = (n: number) => (n ? money(n) : "");
 const days = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 const signedOn = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric" }).format(new Date(iso));
 
+// Three signatories (Prepared, Checked, Released), or four with a second
+// Checked by (phase 111).
 const SLIP_KEYS = ["prepared", "checked", "released"] as const;
-export const THIRTEENTH_MONTH_SIGNATORIES = withShownNames(
-  (currentCompany().thirteenthMonthSignatories ?? currentCompany().payslipSignatories).slice(0, 3).map((s, i) => ({ ...s, role: `${s.role}:`, key: SLIP_KEYS[i] })),
-);
+const SLIP_KEYS_4 = ["prepared", "checked", "checked2", "released"] as const;
+const signatoryList = () => {
+  const list = currentCompany().thirteenthMonthSignatories ?? currentCompany().payslipSignatories;
+  const keys = list.length >= 4 ? SLIP_KEYS_4 : SLIP_KEYS;
+  return withShownNames(list.slice(0, keys.length).map((s, i) => ({ ...s, role: `${s.role}:`, key: keys[i] })));
+};
+export const THIRTEENTH_MONTH_SIGNATORIES = signatoryList();
 
 // `estimateAsOf`: an employee's estimate for the year so far (My Payslips) —
 // only the 13th month part, marked as an estimate, with no signatures.
@@ -39,7 +45,7 @@ export function ThirteenthMonthSlip({ row, signatures = {}, estimateAsOf }: { ro
   const name = row.name;
   // SDSI: no Last Salary / SSS / PhilHealth / Pag-IBIG on the slip.
   const NO_DEDUCTIONS = !!currentCompany().thirteenthMonthNoDeductions;
-  const slot = (key: "prepared" | "checked" | "released") =>
+  const slot = (key: "prepared" | "checked" | "checked2" | "released") =>
     key === "prepared" ? (signatures.prepared ? { url: signatures.prepared, at: undefined as string | undefined } : undefined) : signatures[key];
 
   return (
@@ -182,7 +188,7 @@ export function ThirteenthMonthSlip({ row, signatures = {}, estimateAsOf }: { ro
         </div>
       ) : (
       <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", marginTop: "22px", textAlign: "center", fontSize: "8pt", breakInside: "avoid" }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${THIRTEENTH_MONTH_SIGNATORIES.length}, 1fr)`, marginTop: "22px", textAlign: "center", fontSize: "8pt", breakInside: "avoid" }}>
         {THIRTEENTH_MONTH_SIGNATORIES.map((s) => {
           const sig = slot(s.key);
           return (
