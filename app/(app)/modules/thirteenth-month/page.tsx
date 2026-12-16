@@ -247,7 +247,7 @@ export default function ThirteenthMonthPayPage() {
         {isRealAccount &&
           signatureKindsFor(roles, "thirteenth")
             .filter((kind) => kind !== "thirteenth-checked-by" || checkedSignature === "thirteenth-checked-by" || (!!secondCheckerRole && secondCheckedSignature === "thirteenth-checked-by"))
-            .map((kind) => <SignatureControl key={kind} kind={kind} url={signatures.urls[kind]} onChanged={signatures.reload} hrView={isHr} />)}
+            .map((kind) => <SignatureControl key={kind} kind={kind} url={signatures.urls[kind]} onChanged={signatures.reload} hrView={isHr} canDraw />)}
         {loaded && toShareInitial.length > 0 && (
           <button
             onClick={() => shareInitial(toShareInitial)}
