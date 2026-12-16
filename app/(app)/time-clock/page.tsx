@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { MapPinCheck } from "lucide-react";
 import { useHris } from "@/lib/store";
 import { PageHeader } from "@/components/PageHeader";
@@ -10,6 +11,7 @@ import { OfficePins } from "@/components/time-clock/OfficePins";
 import { PunchLog } from "@/components/time-clock/PunchLog";
 import { todayInManila } from "@/lib/leave-policy";
 import { fetchOfficePins, fetchPunches, timeClockBranches, timeClockFor, type OfficePin, type Punch } from "@/lib/time-clock";
+import { saveProfile, type ClockProfile } from "@/lib/time-clock-offline";
 
 // Time Clock (phase 112, Stage 1): employees of the pilot branches clock in
 // and out with a live selfie and their phone's location (a 100 m geofence
@@ -46,6 +48,23 @@ export default function TimeClockPage() {
   }, [isRealAccount, canClock, me, today, canView, from, to]);
   useEffect(() => load(), [load]);
 
+  // The phone keeps this employee's clock profile for clocking in offline (/clock).
+  const myPin = pins.find((p) => p.branchId === myBranch) ?? null;
+  const profile: ClockProfile | null =
+    canClock && me
+      ? {
+          employeeId: me,
+          name: currentEmployee ? `${currentEmployee.firstName} ${currentEmployee.lastName}` : "",
+          branchName: branches.find((b) => b.id === myBranch)?.name ?? "Your",
+          pin: myPin,
+          savedAt: "",
+        }
+      : null;
+  const profileKey = profile && pins.length ? JSON.stringify(profile) : "";
+  useEffect(() => {
+    if (profileKey) saveProfile({ ...(JSON.parse(profileKey) as ClockProfile), savedAt: new Date().toISOString() });
+  }, [profileKey]);
+
   if (!isRealAccount) {
     return (
       <div>
@@ -65,7 +84,6 @@ export default function TimeClockPage() {
 
   const pilot = timeClockBranches();
   const pilotBranches = branches.filter((b) => pilot.includes(b.id));
-  const branchName = branches.find((b) => b.id === myBranch)?.name ?? "Your";
   const inPilot = new Set(employees.filter((e) => e.branchId && pilot.includes(e.branchId)).map((e) => e.id));
 
   return (
@@ -73,7 +91,18 @@ export default function TimeClockPage() {
       <PageHeader title="Time Clock" subtitle="Clock in and out with a selfie, within 100 m of your office. The time is the server's, not your phone's." />
       {error && <div className="mb-4 rounded-lg border border-[var(--status-critical)]/40 px-3 py-2 text-sm text-[var(--status-critical)]">{error}</div>}
 
-      {canClock && me && <ClockCard employeeId={me} branchName={branchName} pin={pins.find((p) => p.branchId === myBranch) ?? null} today={mine} onPunched={load} />}
+      {canClock && profile && (
+        <>
+          <ClockCard profile={profile} today={mine} onPunched={load} />
+          <p className="-mt-2 mb-4 text-xs text-[var(--text-muted)]">
+            No signal at the office? Clock-ins are saved on your phone and sent later. To open the Time Clock with no signal, use{" "}
+            <Link href="/clock" className="text-[var(--series-1)] underline">
+              the Time Clock app page
+            </Link>{" "}
+            and add it to your Home Screen.
+          </p>
+        </>
+      )}
 
       {canView && (
         <div className="mb-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-1)] p-4">

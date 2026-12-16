@@ -37,6 +37,10 @@ export interface Punch {
   review: "approved" | "rejected" | null;
   reviewNote: string | null;
   reviewedBy: string | null;
+  // Stage 2 (phase 113): saved on the phone with no signal, sent later.
+  offline: boolean;
+  syncedAt: string | null;
+  clockDriftS: number | null; // phone clock − server clock when sent
 }
 
 export interface OfficePin {
@@ -100,6 +104,9 @@ const toPunch = (r: Row): Punch => ({
   review: (r.review as Punch["review"]) ?? null,
   reviewNote: (r.review_note as string | null) ?? null,
   reviewedBy: (r.reviewed_by as string | null) ?? null,
+  offline: r.offline === true,
+  syncedAt: (r.synced_at as string | null) ?? null,
+  clockDriftS: num(r.clock_drift_s),
 });
 
 // Manila day bounds as ISO instants: [from 00:00, to 00:00 of the day after `to`).

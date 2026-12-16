@@ -29,7 +29,8 @@ export function PunchLog({ punches, employees, canReview, reviewer, onChanged }:
     };
   }, [key]);
 
-  const shown = onlyFlagged ? punches.filter((p) => p.status !== "inside") : punches;
+  const flagged = (p: Punch) => p.status !== "inside" || (p.clockDriftS != null && Math.abs(p.clockDriftS) > 120);
+  const shown = onlyFlagged ? punches.filter(flagged) : punches;
 
   async function review(p: Punch, r: "approved" | "rejected" | null) {
     try {
@@ -45,7 +46,7 @@ export function PunchLog({ punches, employees, canReview, reviewer, onChanged }:
     <div>
       <label className="mb-2 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
         <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} className="accent-[var(--series-1)]" />
-        Flagged only (outside the office, weak GPS or no office pin)
+        Flagged only (outside the office, weak GPS, no office pin, or the phone&rsquo;s clock was off)
       </label>
       {shown.length === 0 ? (
         <div className="text-sm text-[var(--text-muted)]">No clock-ins for these dates.</div>
@@ -74,13 +75,19 @@ export function PunchLog({ punches, employees, canReview, reviewer, onChanged }:
                     <td className="px-2 py-1.5 text-[var(--text-primary)]">{e ? fullName(e) : p.employeeId}</td>
                     <td className="px-2 py-1.5 whitespace-nowrap text-[var(--text-secondary)]">
                       {p.kind === "in" ? "In" : "Out"} · {time(p.punchedAt)}
+                      {p.offline && <span className="block text-xs text-[var(--status-warning)]">Offline · sent {p.syncedAt ? time(p.syncedAt) : ""}</span>}
+                      {p.clockDriftS != null && Math.abs(p.clockDriftS) > 120 && (
+                        <span className="block text-xs text-[var(--status-critical)]">Phone clock off by {Math.round(Math.abs(p.clockDriftS) / 60)} min</span>
+                      )}
                     </td>
                     <td className={`px-2 py-1.5 text-xs ${statusTone(p.status)}`}>
                       {STATUS_LABEL[p.status]}
                       {p.distanceM != null ? ` · ${Math.round(p.distanceM)} m` : ""}
                       {p.accuracyM != null ? <span className="text-[var(--text-muted)]"> (±{Math.round(p.accuracyM)} m)</span> : null}
                     </td>
-                    <td className="px-2 py-1.5 text-xs text-[var(--text-secondary)]">{p.review ? (p.review === "approved" ? "Approved" : "Rejected") : p.status === "inside" ? "" : "To check"}</td>
+                    <td className="px-2 py-1.5 text-xs text-[var(--text-secondary)]">
+                      {p.review ? (p.review === "approved" ? "Approved" : "Rejected") : p.status !== "inside" || (p.clockDriftS != null && Math.abs(p.clockDriftS) > 120) ? "To check" : ""}
+                    </td>
                   </tr>
                 );
               })}
@@ -95,9 +102,10 @@ export function PunchLog({ punches, employees, canReview, reviewer, onChanged }:
             {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL */}
             {open.selfiePath && urls[open.selfiePath] && <img src={urls[open.selfiePath]} alt="Selfie" className="mx-auto max-h-[360px] rounded-lg" />}
             <div className="text-[var(--text-secondary)]">
-              {time(open.punchedAt)} (server time) · <span className={statusTone(open.status)}>{STATUS_LABEL[open.status]}</span>
+              {time(open.punchedAt)} {open.offline ? `(saved on the phone with no signal; sent ${open.syncedAt ? time(open.syncedAt) : ""})` : "(server time)"} · <span className={statusTone(open.status)}>{STATUS_LABEL[open.status]}</span>
               {open.distanceM != null ? ` · ${Math.round(open.distanceM)} m from the office` : ""}
               {open.accuracyM != null ? ` · GPS ±${Math.round(open.accuracyM)} m` : ""}
+              {open.clockDriftS != null && Math.abs(open.clockDriftS) > 120 ? ` · the phone's clock was ${Math.round(Math.abs(open.clockDriftS) / 60)} min ${open.clockDriftS > 0 ? "ahead" : "behind"} when sent` : ""}
             </div>
             {open.lat != null && open.lng != null && (
               <a href={mapsLink(open.lat, open.lng)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[var(--series-1)] hover:underline">
