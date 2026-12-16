@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { HrisProvider } from "@/lib/store";
+import { OfflineHelper } from "@/components/pwa/OfflineHelper";
 
 export const metadata: Metadata = {
   title: "LSM Group of Companies HRIS",
@@ -34,6 +35,7 @@ export default function RootLayout({
       </head>
       <body className="flex min-h-full flex-col">
         <HrisProvider>{children}</HrisProvider>
+        <OfflineHelper />
       </body>
     </html>
   );

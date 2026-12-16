@@ -1,9 +1,36 @@
-// Time Clock offline copy (Stage 2, app/clock). Only /clock and the files it
-// loads are kept; the rest of the HRIS isn't touched.
-const CACHE = "time-clock-v1";
+// The HRIS's offline helper (Time Clock, Stage 2). With no internet, opening
+// the HRIS (the installed app, a bookmark, any page) goes to the Time Clock
+// (/clock), which is kept on the phone with the files it needs. Online,
+// nothing changes: every page loads from the server as usual.
+const CACHE = "time-clock-v2";
+
+const sameOrigin = (u) => {
+  try {
+    const p = new URL(u, self.location.origin);
+    return p.origin === self.location.origin ? p : null;
+  } catch {
+    return null;
+  }
+};
+const keepable = (p) => p.pathname === "/clock" || p.pathname.startsWith("/_next/static/") || p.pathname.startsWith("/brand/") || /^\/(icon|apple-icon)/.test(p.pathname);
+
+// Save /clock and every script / style / font it links to.
+async function keepClock() {
+  const c = await caches.open(CACHE);
+  const res = await fetch("/clock", { cache: "no-store" });
+  if (!res.ok) return;
+  const html = await res.clone().text();
+  await c.put("/clock", res);
+  const files = new Set();
+  for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+    const p = sameOrigin(m[1].replace(/&amp;/g, "&"));
+    if (p && keepable(p) && p.pathname !== "/clock") files.add(p.pathname + p.search);
+  }
+  await Promise.all([...files].map((f) => c.add(f).catch(() => undefined)));
+}
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.add("/clock")).catch(() => undefined));
+  event.waitUntil(keepClock().catch(() => undefined));
   self.skipWaiting();
 });
 
@@ -27,41 +54,35 @@ const save = (req, res) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  const url = sameOrigin(req.url);
+  if (!url) return;
 
-  // The Time Clock page: the latest when online, the saved copy offline.
-  if (req.mode === "navigate" && url.pathname === "/clock") {
-    event.respondWith(fetch(req).then((res) => save("/clock", res)).catch(() => caches.match("/clock")));
+  if (req.mode === "navigate") {
+    // The Time Clock: the latest when online (kept up to date), the saved copy offline.
+    if (url.pathname === "/clock") {
+      event.respondWith(
+        fetch(req)
+          .then((res) => {
+            if (res.ok) keepClock().catch(() => undefined);
+            return res;
+          })
+          .catch(() => caches.match("/clock")),
+      );
+      return;
+    }
+    // Any other page: as usual; with no internet, the Time Clock instead.
+    event.respondWith(fetch(req).catch(async () => ((await caches.match("/clock")) ? Response.redirect("/clock", 302) : Response.error())));
     return;
   }
 
-  // The page's own files (scripts, styles, fonts, icons): saved while /clock
-  // loads them; file names change with each update, so a saved copy is safe.
-  const asset = url.pathname.startsWith("/_next/static/") || /^\/(icon|apple-icon)[^/]*$/.test(url.pathname) || url.pathname.startsWith("/brand/");
-  if (!asset) return;
-  event.respondWith(
-    caches.match(req).then(async (hit) => {
-      if (hit) return hit;
-      const res = await fetch(req);
-      const client = event.clientId ? await self.clients.get(event.clientId) : null;
-      if (client && new URL(client.url).pathname === "/clock") save(req, res);
-      return res;
-    }),
-  );
+  // Saved files (their names change with each update, so a saved copy is safe).
+  if (!keepable(url)) return;
+  event.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => (url.pathname.startsWith("/_next/static/") ? res : save(req, res)))));
 });
 
-// /clock sends the files it loaded before this worker was running, so the
-// first visit is enough to open it offline later.
+// /clock also sends the files it loaded, in case any were missed.
 self.addEventListener("message", (event) => {
   const urls = event.data && Array.isArray(event.data.cache) ? event.data.cache : [];
-  const mine = urls.filter((u) => {
-    try {
-      const p = new URL(u, self.location.origin);
-      return p.origin === self.location.origin && (p.pathname === "/clock" || p.pathname.startsWith("/_next/static/") || p.pathname.startsWith("/brand/") || /^\/(icon|apple-icon)/.test(p.pathname));
-    } catch {
-      return false;
-    }
-  });
-  event.waitUntil(caches.open(CACHE).then((c) => Promise.all(mine.map((u) => c.add(u).catch(() => undefined)))));
+  const mine = urls.map(sameOrigin).filter((p) => p && keepable(p));
+  event.waitUntil(caches.open(CACHE).then((c) => Promise.all(mine.map((p) => c.add(p.pathname + p.search).catch(() => undefined)))));
 });
