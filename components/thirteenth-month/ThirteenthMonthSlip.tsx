@@ -37,6 +37,8 @@ export function ThirteenthMonthSlip({ row, signatures = {}, estimateAsOf }: { ro
     </tr>
   );
   const name = row.name;
+  // SDSI: no Last Salary / SSS / PhilHealth / Pag-IBIG on the slip.
+  const NO_DEDUCTIONS = !!currentCompany().thirteenthMonthNoDeductions;
   const slot = (key: "prepared" | "checked" | "released") =>
     key === "prepared" ? (signatures.prepared ? { url: signatures.prepared, at: undefined as string | undefined } : undefined) : signatures[key];
 
@@ -119,6 +121,8 @@ export function ThirteenthMonthSlip({ row, signatures = {}, estimateAsOf }: { ro
               {money(row.monetizedVl)}
             </td>
           </tr>
+          {!NO_DEDUCTIONS && (
+          <>
           {bar("LAST SALARY (add)")}
           <tr>
             <td style={{ ...cell, ...exact, background: LIGHT_GREEN, textAlign: "center" }} colSpan={6}>
@@ -153,6 +157,8 @@ export function ThirteenthMonthSlip({ row, signatures = {}, estimateAsOf }: { ro
               {money(row.deductions)}
             </td>
           </tr>
+          </>
+          )}
           {bar("TOTAL")}
           <tr>
             <td style={{ ...cell, ...exact, background: YELLOW, textAlign: "center", fontWeight: 700 }} colSpan={6}>
