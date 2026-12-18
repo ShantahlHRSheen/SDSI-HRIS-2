@@ -81,6 +81,8 @@ export interface CompanyConfig {
   thirteenthMonthCashAllowance?: boolean;
   // 13th month slip and sheet without Last Salary, SSS, PhilHealth and Pag-IBIG.
   thirteenthMonthNoDeductions?: boolean;
+  // ID cards' "Valid until" (YYYY-MM-DD) while it's in the future; else Dec 31 of this year.
+  idCardValidUntil?: string;
   // Each cutoff's Other Allowance, by employee number, for the people whose
   // amount is always the same. When an uploaded payroll file has no Other
   // Allowance column, this much of the ALLOWANCE is Other Allowance and the
@@ -328,6 +330,8 @@ export const COMPANIES: Record<CompanyId, CompanyConfig> = {
     thirteenthMonthSecondCheckerRole: "cfo",
     thirteenthMonthSecondCheckedSignature: "thirteenth-checked-by",
     thirteenthMonthNoDeductions: true,
+    // ID cards printed now are valid through 2027.
+    idCardValidUntil: "2027-12-31",
     // Time Clock pilot: Cabanatuan first.
     timeClockBranches: ["br-cbt"],
     emailHint: "you@shantahl.com.ph",
