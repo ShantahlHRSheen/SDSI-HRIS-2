@@ -36,8 +36,11 @@ function longDate(d: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
+// "Valid until": the company's set date (lib/companies.ts idCardValidUntil)
+// while it hasn't passed, else the end of this year.
 export function idExpiryDate(today: string): string {
-  return `${today.slice(0, 4)}-12-31`;
+  const set = currentCompany().idCardValidUntil;
+  return set && set >= today ? set : `${today.slice(0, 4)}-12-31`;
 }
 
 const cardStyle: React.CSSProperties = {
