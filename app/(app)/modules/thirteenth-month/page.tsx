@@ -8,10 +8,11 @@ import { StatTile } from "@/components/StatTile";
 import { EmptyState } from "@/components/EmptyState";
 import { Modal } from "@/components/Modal";
 import { formatCurrencyCompact, fullName, positionTitle } from "@/lib/helpers";
+import { currentCompany } from "@/lib/companies";
 import { toCsv, downloadCsv } from "@/lib/monthly-analytics";
 import { computePayrollForPeriod, type PayrollLine } from "@/lib/payroll";
 import { computeThirteenthMonth, emptyEntry, MONTH_NAMES, round2, sameSlip, toSlipData, type MonthFigures, type ThirteenthMonthEntry, type ThirteenthMonthRow } from "@/lib/thirteenth-month";
-import { ThirteenthMonthSlip } from "@/components/thirteenth-month/ThirteenthMonthSlip";
+import { ThirteenthMonthSlip, ThirteenthMonthVlPage } from "@/components/thirteenth-month/ThirteenthMonthSlip";
 import { useReleasedThirteenthMonthSlips, useThirteenthMonthEntries, useThirteenthMonthSignoffs } from "@/components/thirteenth-month/useThirteenthMonth";
 import { SignatureControl, SignoffBar, signatureKindsFor, useVoucherSignatures, validSignoff } from "@/components/vouchers/VoucherSignatures";
 import { PrintPage, PrintStack } from "@/components/vouchers/PrintStack";
@@ -21,9 +22,17 @@ const MANAGE_ROLES = ["hr_admin", "payroll_officer"];
 const peso = (n: number) => n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function ThirteenthMonthPayPage() {
+  // SDSI: no Last Salary / SSS / PhilHealth / Pag-IBIG columns.
+  const NO_DEDUCTIONS = !!currentCompany().thirteenthMonthNoDeductions;
   const { employees, attendancePeriodRecords, overtimeRequests, payrollLineOverrides, payrollPeriods, salaryAdjustments, leaveRequests, leaveTypes, currentUser, isRealAccount } = useHris();
   const roles = currentUser?.roles ?? [];
   const canManage = roles.some((r) => MANAGE_ROLES.includes(r));
+  // Who checks the 13th month, and which uploaded signature prints as Checked by.
+  const checkerRole = currentCompany().thirteenthMonthCheckerRole ?? "cfo";
+  const checkedSignature = currentCompany().thirteenthMonthCheckedSignature ?? "thirteenth-checked-by";
+  // A second Checked by (phase 111), if the company has one.
+  const secondCheckerRole = currentCompany().thirteenthMonthSecondCheckerRole;
+  const secondCheckedSignature = currentCompany().thirteenthMonthSecondCheckedSignature ?? "thirteenth-checked-by";
   const isHr = roles.includes("hr_admin");
 
   // Years with payroll, newest first; starts on the latest one.
@@ -35,6 +44,12 @@ export default function ThirteenthMonthPayPage() {
   const [pickedYear, setYear] = useState<number | null>(null);
   const year = pickedYear ?? years.find((y) => payrollPeriods.some((p) => p.start.startsWith(String(y)) && attendancePeriodRecords.some((r) => r.periodId === p.id))) ?? years[0];
   const [search, setSearch] = useState("");
+  // The 13th month list (phase 108): the employees in the year's latest
+  // payroll month (e.g. December), plus anyone HR adds (e.g. someone who
+  // resigned and gets it with their final pay). The rest of the year's
+  // payroll can still be shown.
+  const [show, setShow] = useState<"list" | "others" | "all">("list");
+  const isActive = (e: { status: string }) => e.status === "active" || e.status === "on_leave";
 
   const { entries, error: entriesError, loaded, save, reset } = useThirteenthMonthEntries(year);
   const { signoffs, sign, signMany, withdraw } = useThirteenthMonthSignoffs(year);
@@ -53,42 +68,88 @@ export default function ThirteenthMonthPayPage() {
     () => computeThirteenthMonth({ year, employees, periods: payrollPeriods, linesByPeriod, leaveRequests, vlCreditsPerYear: vlCredits, entries, positionTitle }),
     [year, employees, payrollPeriods, linesByPeriod, leaveRequests, vlCredits, entries],
   );
-  const rows = allRows.filter((r) => `${fullName(r.employee)} ${r.employee.firstName} ${r.employee.lastName}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const latestMonth = useMemo(() => {
+    const withLines = [...linesByPeriod.entries()].filter(([, ls]) => ls.length > 0).map(([id]) => payrollPeriods.find((p) => p.id === id)?.start.slice(0, 7) ?? "");
+    return withLines.sort().at(-1) ?? "";
+  }, [linesByPeriod, payrollPeriods]);
+  const inLatestMonth = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of payrollPeriods.filter((p) => latestMonth && p.start.startsWith(latestMonth))) for (const l of linesByPeriod.get(p.id) ?? []) ids.add(l.employeeId);
+    return ids;
+  }, [latestMonth, payrollPeriods, linesByPeriod]);
+  const monthName = latestMonth ? new Date(`${latestMonth}-01T00:00:00`).toLocaleString("en-US", { month: "long" }) : "";
+  const onList = (r: ThirteenthMonthRow) => inLatestMonth.has(r.employee.id) || r.included;
+  const listCount = allRows.filter(onList).length;
+  const addedCount = allRows.filter((r) => r.included && !inLatestMonth.has(r.employee.id)).length;
+  const rows = allRows
+    .filter((r) => show === "all" || (show === "list") === onList(r))
+    .filter((r) => `${fullName(r.employee)} ${r.employee.firstName} ${r.employee.lastName}`.toLowerCase().includes(search.trim().toLowerCase()));
   const sum = (k: keyof Pick<ThirteenthMonthRow, "grossBasic" | "thirteenthMonth" | "monetizedVl" | "lastSalary" | "sss" | "philhealth" | "hdmf" | "total">) => round2(rows.reduce((s, r) => s + r[k], 0));
 
   const signaturesFor = (r: ThirteenthMonthRow): VoucherSignatureSet => {
     const checked = validSignoff(signoffs, r.employee.id, "checked", r.total);
+    const checked2 = secondCheckerRole ? validSignoff(signoffs, r.employee.id, "checked2", r.total) : null;
     const released = validSignoff(signoffs, r.employee.id, "released", r.total);
     return {
       prepared: signatures.urls["prepared-by"],
-      checked: checked ? { url: signatures.urls["checked-by"], at: checked.signedAt } : undefined,
+      checked: checked ? { url: signatures.urls[checkedSignature], at: checked.signedAt } : undefined,
+      checked2: checked2 ? { url: signatures.urls[secondCheckedSignature], at: checked2.signedAt } : undefined,
       released: released ? { url: signatures.urls["released-by"], at: released.signedAt } : undefined,
     };
   };
 
   const signable = rows.filter((r) => r.total !== 0).map((r) => ({ voucherKey: r.employee.id, total: r.total }));
-  const toCheck = roles.includes("sr_accounting_assistant") ? signable.filter((v) => !validSignoff(signoffs, v.voucherKey, "checked", v.total)) : [];
+  // Checked = every Checked by has signed for the current total.
+  const isChecked = (key: string, total: number) =>
+    !!validSignoff(signoffs, key, "checked", total) && (!secondCheckerRole || !!validSignoff(signoffs, key, "checked2", total));
+  // My check step: the first checker's, else the second's.
+  const myCheckStep = roles.includes(checkerRole) ? "checked" : secondCheckerRole && roles.includes(secondCheckerRole) ? "checked2" : null;
+  const toCheck = myCheckStep ? signable.filter((v) => !validSignoff(signoffs, v.voucherKey, myCheckStep, v.total)) : [];
   const toRelease = roles.includes("treasurer")
-    ? signable.filter((v) => validSignoff(signoffs, v.voucherKey, "checked", v.total) && !validSignoff(signoffs, v.voucherKey, "released", v.total))
+    ? signable.filter((v) => isChecked(v.voucherKey, v.total) && !validSignoff(signoffs, v.voucherKey, "released", v.total))
     : [];
   const [bulkBusy, setBulkBusy] = useState(false);
-  const bulkSign = async (step: "checked" | "released", items: typeof signable) => {
-    if (!confirm(`Mark the 13th month pay of ${items.length} employee${items.length === 1 ? "" : "s"} for ${year} as ${step}? Your signature will print on ${items.length === 1 ? "the slip" : "their slips"}.`)) return;
+  const bulkSign = async (step: "checked" | "checked2" | "released", items: typeof signable) => {
+    if (!confirm(`Mark the 13th month pay of ${items.length} employee${items.length === 1 ? "" : "s"} for ${year} as ${step === "released" ? "released" : "checked"}? Your signature will print on ${items.length === 1 ? "the slip" : "their slips"}.`)) return;
     setBulkBusy(true);
     await signMany(step, items);
     setBulkBusy(false);
   };
   const status = (r: ThirteenthMonthRow) =>
-    validSignoff(signoffs, r.employee.id, "released", r.total) ? "Checked · Released" : validSignoff(signoffs, r.employee.id, "checked", r.total) ? "Checked" : "";
+    validSignoff(signoffs, r.employee.id, "released", r.total)
+      ? "Checked · Released"
+      : isChecked(r.employee.id, r.total)
+        ? "Checked"
+        : validSignoff(signoffs, r.employee.id, "checked", r.total) || (secondCheckerRole && validSignoff(signoffs, r.employee.id, "checked2", r.total))
+          ? "Checked (1 of 2)"
+          : "";
 
   // The copy released to the employee (My Payslips), if any.
   const releasedBy = new Map(released.map((x) => [x.employeeId, x]));
+  // An "initial" copy is the computation shared before the release (shown to
+  // the employee as not yet released).
   const releaseState = (r: ThirteenthMonthRow) => {
     const copy = releasedBy.get(r.employee.id);
-    return !copy ? "none" : sameSlip(copy.slip, toSlipData(r)) ? "current" : "outdated";
+    if (!copy) return "none";
+    const same = sameSlip(copy.slip, toSlipData(r));
+    return copy.slip.initial ? (same ? "initial" : "initial-outdated") : same ? "current" : "outdated";
   };
   const toRelease13 = canManage ? rows.filter((r) => r.total !== 0 && releaseState(r) !== "current") : [];
   const [releasing, setReleasing] = useState(false);
+  // Initial computation: employees on the list with no copy yet, or whose shared
+  // initial copy no longer matches (a released slip is left as it is).
+  const toShareInitial = canManage ? rows.filter((r) => onList(r) && r.total !== 0 && ["none", "initial-outdated"].includes(releaseState(r))) : [];
+  const shareInitial = async (items: ThirteenthMonthRow[]) => {
+    if (
+      !confirm(
+        `Show the ${year} initial 13th month computation to ${items.length} employee${items.length === 1 ? "" : "s"}? Each sees only their own, under My Payslips, marked "Initial computation — not yet released". Release it later as usual.`,
+      )
+    )
+      return;
+    setReleasing(true);
+    await release(items.map((r) => ({ employeeId: r.employee.id, slip: { ...toSlipData(r), initial: true } })));
+    setReleasing(false);
+  };
   const releaseRows = async (items: ThirteenthMonthRow[], ask = true) => {
     if (ask && !confirm(`Release the ${year} 13th month slip${items.length === 1 ? "" : "s"} of ${items.length} employee${items.length === 1 ? "" : "s"}? They'll see ${items.length === 1 ? "it" : "their own"} under My Payslips.`)) return;
     setReleasing(true);
@@ -120,7 +181,7 @@ export default function ThirteenthMonthPayPage() {
 
   function exportCsv() {
     const csv = toCsv(
-      ["Employee", "Designation", ...MONTH_NAMES, "Gross Basic Pay", "13th Month", "Unused VL (days)", "Daily Rate", "Monetized VL", "Last Salary", "SSS", "PhilHealth", "Pag-IBIG", "Total"],
+      ["Employee", "Designation", ...MONTH_NAMES, "Gross Basic Pay", "13th Month", "Unused VL (days)", "Daily Rate", "Monetized VL", ...(NO_DEDUCTIONS ? [] : ["Last Salary", "SSS", "PhilHealth", "Pag-IBIG"]), "Total"],
       rows.map((r) => [
         fullName(r.employee),
         r.designation,
@@ -130,10 +191,7 @@ export default function ThirteenthMonthPayPage() {
         r.vlDays,
         r.dailyRate,
         r.monetizedVl,
-        r.lastSalary,
-        r.sss,
-        r.philhealth,
-        r.hdmf,
+        ...(NO_DEDUCTIONS ? [] : [r.lastSalary, r.sss, r.philhealth, r.hdmf]),
         r.total,
       ]),
     );
@@ -164,6 +222,13 @@ export default function ThirteenthMonthPayPage() {
           ))}
         </select>
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search employee…" className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-1)] px-3 py-2 text-sm" />
+        <select value={show} onChange={(e) => setShow(e.target.value as typeof show)} className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-1)] px-3 py-2 text-sm" aria-label="Employees shown">
+          <option value="list">
+            13th month list ({listCount}): {monthName} payroll{addedCount ? ` + ${addedCount} added` : ""}
+          </option>
+          <option value="others">Not on the list ({allRows.length - listCount})</option>
+          <option value="all">Everyone on the {year} payroll ({allRows.length})</option>
+        </select>
         <button
           onClick={() => setPrinting("all")}
           disabled={!rows.some((r) => r.total !== 0) || !loaded}
@@ -180,7 +245,19 @@ export default function ThirteenthMonthPayPage() {
           <Printer size={15} /> Print selected ({selectedRows.length})
         </button>
         {isRealAccount &&
-          signatureKindsFor(roles).map((kind) => <SignatureControl key={kind} kind={kind} url={signatures.urls[kind]} onChanged={signatures.reload} hrView={isHr} />)}
+          signatureKindsFor(roles, "thirteenth")
+            .filter((kind) => kind !== "thirteenth-checked-by" || checkedSignature === "thirteenth-checked-by" || (!!secondCheckerRole && secondCheckedSignature === "thirteenth-checked-by"))
+            .map((kind) => <SignatureControl key={kind} kind={kind} url={signatures.urls[kind]} onChanged={signatures.reload} hrView={isHr} canDraw />)}
+        {loaded && toShareInitial.length > 0 && (
+          <button
+            onClick={() => shareInitial(toShareInitial)}
+            disabled={releasing}
+            title="Each employee on the 13th month list sees this exact computation under My Payslips, marked as the initial computation, not yet released."
+            className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-40"
+          >
+            <Send size={15} /> {releasing ? "Sharing…" : `Show initial computation to employees (${toShareInitial.length})`}
+          </button>
+        )}
         {loaded && toRelease13.length > 0 && (
           <button
             onClick={() => releaseRows(toRelease13)}
@@ -192,7 +269,7 @@ export default function ThirteenthMonthPayPage() {
           </button>
         )}
         {isRealAccount && loaded && toCheck.length > 0 && (
-          <button onClick={() => bulkSign("checked", toCheck)} disabled={bulkBusy} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
+          <button onClick={() => myCheckStep && bulkSign(myCheckStep, toCheck)} disabled={bulkBusy} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
             <BadgeCheck size={15} /> {bulkBusy ? "Saving…" : `Mark all as checked (${toCheck.length})`}
           </button>
         )}
@@ -242,10 +319,14 @@ export default function ThirteenthMonthPayPage() {
                   <th className={th}>Unused VL</th>
                   <th className={th}>Daily rate</th>
                   <th className={th}>Monetized VL</th>
-                  <th className={th}>Last salary</th>
-                  <th className={th}>SSS</th>
-                  <th className={th}>PhilHealth</th>
-                  <th className={th}>Pag-IBIG</th>
+                  {!NO_DEDUCTIONS && (
+                    <>
+                      <th className={th}>Last salary</th>
+                      <th className={th}>SSS</th>
+                      <th className={th}>PhilHealth</th>
+                      <th className={th}>Pag-IBIG</th>
+                    </>
+                  )}
                   <th className={th}>Total</th>
                   <th className={`${th} text-left`}>Status</th>
                   <th className={th}></th>
@@ -265,6 +346,8 @@ export default function ThirteenthMonthPayPage() {
                     </td>
                     <td className="px-2 py-1.5 whitespace-nowrap text-[var(--text-primary)]">
                       {fullName(r.employee)}
+                      {r.included && !inLatestMonth.has(r.employee.id) && <span className="ml-1.5 rounded bg-[var(--series-1)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--series-1)]">ADDED</span>}
+                      {!isActive(r.employee) && <span className="ml-1.5 rounded bg-[var(--gridline)]/60 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] uppercase">{r.employee.status.replace("_", " ")}</span>}
                       {r.edited && <span className="ml-1.5 rounded bg-[var(--status-warning)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--status-warning)]">EDITED</span>}
                     </td>
                     <td className="max-w-[180px] truncate px-2 py-1.5 text-xs text-[var(--text-secondary)]">{r.designation}</td>
@@ -278,15 +361,21 @@ export default function ThirteenthMonthPayPage() {
                     <td className={td}>{r.vlDays}</td>
                     <td className={td}>{peso(r.dailyRate)}</td>
                     <td className={td}>{peso(r.monetizedVl)}</td>
-                    <td className={td}>{r.lastSalary ? peso(r.lastSalary) : "—"}</td>
-                    <td className={td}>{r.sss ? `-${peso(r.sss)}` : "—"}</td>
-                    <td className={td}>{r.philhealth ? `-${peso(r.philhealth)}` : "—"}</td>
-                    <td className={td}>{r.hdmf ? `-${peso(r.hdmf)}` : "—"}</td>
+                    {!NO_DEDUCTIONS && (
+                      <>
+                        <td className={td}>{r.lastSalary ? peso(r.lastSalary) : "—"}</td>
+                        <td className={td}>{r.sss ? `-${peso(r.sss)}` : "—"}</td>
+                        <td className={td}>{r.philhealth ? `-${peso(r.philhealth)}` : "—"}</td>
+                        <td className={td}>{r.hdmf ? `-${peso(r.hdmf)}` : "—"}</td>
+                      </>
+                    )}
                     <td className={`${td} font-semibold text-[var(--text-primary)]`}>{peso(r.total)}</td>
                     <td className="px-2 py-1.5 text-xs whitespace-nowrap">
                       <span className="text-[var(--status-good)]">{status(r)}</span>
                       {releaseState(r) === "current" && <span className="block text-[var(--text-muted)]">Released to employee</span>}
                       {releaseState(r) === "outdated" && <span className="block text-[var(--status-warning)]">Employee copy out of date</span>}
+                      {releaseState(r) === "initial" && <span className="block text-[var(--text-muted)]">Initial computation shown</span>}
+                      {releaseState(r) === "initial-outdated" && <span className="block text-[var(--status-warning)]">Initial computation out of date</span>}
                     </td>
                     <td className="px-2 py-1.5">
                       <div className="flex justify-end gap-1">
@@ -318,10 +407,14 @@ export default function ThirteenthMonthPayPage() {
                   <td />
                   <td />
                   <td className="tabular px-2 py-2 text-right">{peso(sum("monetizedVl"))}</td>
-                  <td className="tabular px-2 py-2 text-right">{peso(sum("lastSalary"))}</td>
-                  <td className="tabular px-2 py-2 text-right">{peso(sum("sss"))}</td>
-                  <td className="tabular px-2 py-2 text-right">{peso(sum("philhealth"))}</td>
-                  <td className="tabular px-2 py-2 text-right">{peso(sum("hdmf"))}</td>
+                  {!NO_DEDUCTIONS && (
+                    <>
+                      <td className="tabular px-2 py-2 text-right">{peso(sum("lastSalary"))}</td>
+                      <td className="tabular px-2 py-2 text-right">{peso(sum("sss"))}</td>
+                      <td className="tabular px-2 py-2 text-right">{peso(sum("philhealth"))}</td>
+                      <td className="tabular px-2 py-2 text-right">{peso(sum("hdmf"))}</td>
+                    </>
+                  )}
                   <td className="tabular px-2 py-2 text-right">{peso(sum("total"))}</td>
                   <td colSpan={2} />
                 </tr>
@@ -367,10 +460,15 @@ export default function ThirteenthMonthPayPage() {
                 </button>
               )}
             </div>
-            {viewRow.total !== 0 && <SignoffBar voucherKey={viewRow.employee.id} total={viewRow.total} signoffs={signoffs} onSign={sign} onWithdraw={withdraw} />}
+            {viewRow.total !== 0 && <SignoffBar voucherKey={viewRow.employee.id} total={viewRow.total} signoffs={signoffs} onSign={sign} onWithdraw={withdraw} checkerRole={checkerRole} secondCheckerRole={secondCheckerRole} />}
             <div className="overflow-x-auto rounded-lg bg-white p-3">
               <div className="min-w-[560px]">
                 <ThirteenthMonthSlip row={toSlipData(viewRow)} signatures={signaturesFor(viewRow)} />
+                {viewRow.vlRecord && (
+                  <div className="mt-4">
+                    <ThirteenthMonthVlPage row={toSlipData(viewRow)} />
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -390,11 +488,18 @@ export default function ThirteenthMonthPayPage() {
 
       {printing && (
         <PrintStack onDone={stopPrinting}>
-          {printRows.map((r) => (
+          {printRows.flatMap((r) => [
             <PrintPage key={r.employee.id}>
               <ThirteenthMonthSlip row={toSlipData(r)} signatures={signaturesFor(r)} />
-            </PrintPage>
-          ))}
+            </PrintPage>,
+            ...(r.vlRecord
+              ? [
+                  <PrintPage key={`${r.employee.id}-vl`}>
+                    <ThirteenthMonthVlPage row={toSlipData(r)} />
+                  </PrintPage>,
+                ]
+              : []),
+          ])}
         </PrintStack>
       )}
     </div>
@@ -422,12 +527,14 @@ function EditModal({
   onSave: (e: ThirteenthMonthEntry) => Promise<boolean>;
   onReset: () => Promise<boolean>;
 }) {
+  const NO_DEDUCTIONS = !!currentCompany().thirteenthMonthNoDeductions;
   const [designation, setDesignation] = useState(row.designation);
   const [cells, setCells] = useState(() => row.months.map((m) => KEYS.map((k) => String(m[k]))));
   const [vlDays, setVlDays] = useState(String(row.vlDays));
   const [dailyRate, setDailyRate] = useState(String(row.dailyRate));
   const [extra, setExtra] = useState({ lastSalary: String(row.lastSalary), sss: String(row.sss), philhealth: String(row.philhealth), hdmf: String(row.hdmf) });
   const [busy, setBusy] = useState(false);
+  const [included, setIncluded] = useState(entry.included === true);
 
   const netOf = (i: number) => {
     const [b1, l1, b2, l2] = cells[i].map((c) => toNum(c) ?? 0);
@@ -462,6 +569,7 @@ function EditModal({
       sss: toNum(extra.sss) ?? 0,
       philhealth: toNum(extra.philhealth) ?? 0,
       hdmf: toNum(extra.hdmf) ?? 0,
+      ...(entry.included !== undefined || included ? { included } : {}),
     });
     setBusy(false);
     if (ok) onClose();
@@ -534,6 +642,10 @@ function EditModal({
           </table>
         </div>
 
+        <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+          <input type="checkbox" checked={included} onChange={(e) => setIncluded(e.target.checked)} className="accent-[var(--series-1)]" />
+          Include on the 13th month list (e.g. resigned this year — paid with the final pay)
+        </label>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {field("Unused VL (days)", vlDays, setVlDays, `From leave records: ${row.vlDaysAuto}`)}
           {field("Daily rate", dailyRate, setDailyRate, `From payroll: ${peso(row.dailyRateAuto)}`)}
@@ -541,10 +653,14 @@ function EditModal({
             Monetized VL
             <div className="tabular mt-1 py-1 text-right text-sm text-[var(--text-primary)]">{peso(monetized)}</div>
           </div>
-          {field("Last salary (add)", extra.lastSalary, (v) => setExtra((x) => ({ ...x, lastSalary: v })))}
-          {field("SSS (deduct)", extra.sss, (v) => setExtra((x) => ({ ...x, sss: v })))}
-          {field("PhilHealth (deduct)", extra.philhealth, (v) => setExtra((x) => ({ ...x, philhealth: v })))}
-          {field("Pag-IBIG (deduct)", extra.hdmf, (v) => setExtra((x) => ({ ...x, hdmf: v })))}
+          {!NO_DEDUCTIONS && (
+            <>
+              {field("Last salary (add)", extra.lastSalary, (v) => setExtra((x) => ({ ...x, lastSalary: v })))}
+              {field("SSS (deduct)", extra.sss, (v) => setExtra((x) => ({ ...x, sss: v })))}
+              {field("PhilHealth (deduct)", extra.philhealth, (v) => setExtra((x) => ({ ...x, philhealth: v })))}
+              {field("Pag-IBIG (deduct)", extra.hdmf, (v) => setExtra((x) => ({ ...x, hdmf: v })))}
+            </>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3">

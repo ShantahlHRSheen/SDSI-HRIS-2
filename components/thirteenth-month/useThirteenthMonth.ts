@@ -84,7 +84,7 @@ export function useThirteenthMonthSignoffs(year: number) {
       try {
         for (const { voucherKey, total } of items) await signThirteenthMonth(year, voucherKey, step, currentUser.employeeId, total);
       } catch (err) {
-        reportSaveError(step === "checked" ? "Couldn't mark as checked" : "Couldn't mark as released", err);
+        reportSaveError(step === "released" ? "Couldn't mark as released" : "Couldn't mark as checked", err);
       }
       reload();
     },

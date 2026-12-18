@@ -9,6 +9,8 @@ import { fetchSalesAdminEvaluations, saeMyTurn, type SalesAdminEvaluation } from
 import { fetchMplRequests, type MplRequest } from "@/lib/mpl";
 import { fetchCoeRequests, type CoeRequest } from "@/lib/coe";
 import { fetchRegularizations, type Regularization } from "@/lib/regularization";
+import { fetchProbationExtensions, peMyPart, type ProbationExtension } from "@/lib/probation-extension";
+import { fetchMaternityBenefits, mbMyStep, type MaternityBenefit } from "@/lib/maternity";
 import { disciplineActions, fetchAssessments, type DisciplineAssessment } from "@/lib/discipline-assessment";
 
 // The dashboard's "Needs your action": everything waiting for the signed-in
@@ -38,6 +40,8 @@ export function NeedsYourAction() {
   const [coe, setCoe] = useState<CoeRequest[]>([]);
   const [assessments, setAssessments] = useState<DisciplineAssessment[]>([]);
   const [regs, setRegs] = useState<Regularization[]>([]);
+  const [pes, setPes] = useState<ProbationExtension[]>([]);
+  const [mbs, setMbs] = useState<MaternityBenefit[]>([]);
 
   const load = useCallback(() => {
     if (!isRealAccount || !me) return;
@@ -47,6 +51,8 @@ export function NeedsYourAction() {
     if (isHr) fetchCoeRequests().then(setCoe, () => setCoe([]));
     fetchAssessments().then(setAssessments, () => setAssessments([]));
     fetchRegularizations().then(setRegs, () => setRegs([]));
+    fetchProbationExtensions().then(setPes, () => setPes([]));
+    fetchMaternityBenefits().then(setMbs, () => setMbs([]));
   }, [isRealAccount, me, isHr]);
   useEffect(() => {
     load();
@@ -125,6 +131,34 @@ export function NeedsYourAction() {
       names: regMine.map((r) => r.employeeName),
       href: "/regularization",
       button: sign || receive ? "Sign" : "Open",
+    });
+  }
+
+  const peMine = pes.filter((r) => peMyPart(r, me) || (isHr && r.status === "hr"));
+  if (peMine.length) {
+    const own = peMine.some((r) => peMyPart(r, me) === "employee");
+    const drafts = peMine.filter((r) => r.status === "hr").length;
+    cards.push({
+      key: "pe",
+      title: "Probation Extension",
+      summary: [own && "Your notice to read and sign", drafts && `${plural(drafts, "draft")} to send`].filter(Boolean).join(" · "),
+      names: peMine.map((r) => r.employeeName),
+      href: "/probation-extension",
+      button: own ? "Sign" : "Open",
+    });
+  }
+
+  const mbMine = mbs.filter((r) => mbMyStep(r, me) || (isHr && r.status === "hr"));
+  if (mbMine.length) {
+    const sign = mbMine.filter((r) => mbMyStep(r, me)).length;
+    const drafts = mbMine.filter((r) => r.status === "hr").length;
+    cards.push({
+      key: "mb",
+      title: "Maternity Benefit",
+      summary: [sign && `${plural(sign, "voucher")} to sign`, drafts && `${plural(drafts, "draft")} to send`].filter(Boolean).join(" · "),
+      names: mbMine.map((r) => r.employeeName),
+      href: "/maternity-benefit",
+      button: sign ? "Sign" : "Open",
     });
   }
 

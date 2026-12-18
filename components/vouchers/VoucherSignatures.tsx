@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, PenLine, Trash2, Undo2 } from "lucide-react";
+import { BadgeCheck, PenLine, Signature, Trash2, Undo2 } from "lucide-react";
+import { SignaturePadModal } from "@/components/forms/SignaturePad";
 import { useHris } from "@/lib/store";
 import { prepareSignature } from "@/lib/id-images";
 import { reportSaveError } from "@/lib/save-errors";
@@ -16,11 +17,19 @@ const SIGNATURE_OWNER: Record<SignatureKind, { role: Role; label: string }> = {
   "prepared-by": { role: "hr_admin", label: "Prepared-by signature" },
   "checked-by": { role: "sr_accounting_assistant", label: "My Checked-by signature" },
   "released-by": { role: "treasurer", label: "My Released-by signature" },
+  "thirteenth-checked-by": { role: "cfo", label: "My 13th month Checked-by signature" },
 };
 
-export function signatureKindsFor(roles: Role[]): SignatureKind[] {
-  if (roles.includes("hr_admin")) return ["prepared-by", "checked-by", "released-by"];
-  return (Object.keys(SIGNATURE_OWNER) as SignatureKind[]).filter((k) => roles.includes(SIGNATURE_OWNER[k].role));
+// The signatures used on vouchers, or on 13th month slips (checked by the CFO).
+const KINDS_FOR = {
+  voucher: ["prepared-by", "checked-by", "released-by"],
+  thirteenth: ["prepared-by", "thirteenth-checked-by", "released-by"],
+} satisfies Record<string, SignatureKind[]>;
+
+export function signatureKindsFor(roles: Role[], doc: keyof typeof KINDS_FOR = "voucher"): SignatureKind[] {
+  const kinds: SignatureKind[] = KINDS_FOR[doc];
+  if (roles.includes("hr_admin")) return kinds;
+  return kinds.filter((k) => roles.includes(SIGNATURE_OWNER[k].role));
 }
 
 // Links for the uploaded signatures. Real accounts only.
@@ -40,12 +49,26 @@ export function useVoucherSignatures() {
   return { urls, reload };
 }
 
-// Upload / replace / remove one signature (a photo of a signature on white
-// paper; the background is removed automatically, as on the ID card).
-export function SignatureControl({ kind, url, onChanged, hrView }: { kind: SignatureKind; url: string | undefined; onChanged: () => void; hrView: boolean }) {
+// Upload (a photo of a signature on white paper; the background is removed
+// automatically, as on the ID card), draw, replace or remove one signature.
+// `canDraw`: also offer drawing it on screen (13th month page).
+export function SignatureControl({
+  kind,
+  url,
+  onChanged,
+  hrView,
+  canDraw = false,
+}: {
+  kind: SignatureKind;
+  url: string | undefined;
+  onChanged: () => void;
+  hrView: boolean;
+  canDraw?: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const label = hrView ? { "prepared-by": "Prepared by", "checked-by": "Checked by", "released-by": "Released by" }[kind] + " signature" : SIGNATURE_OWNER[kind].label;
+  const [drawing, setDrawing] = useState(false);
+  const label = hrView ? { "prepared-by": "Prepared by", "checked-by": "Checked by", "released-by": "Released by", "thirteenth-checked-by": "Checked by (13th month)" }[kind] + " signature" : SIGNATURE_OWNER[kind].label;
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -60,6 +83,12 @@ export function SignatureControl({ kind, url, onChanged, hrView }: { kind: Signa
     } finally {
       setBusy(false);
     }
+  }
+
+  // Drawn on screen: saved the same way as an uploaded photo. Errors show in the pad.
+  async function saveDrawn(png: Blob) {
+    await uploadSignature(kind, await prepareSignature(png));
+    onChanged();
   }
 
   async function remove() {
@@ -92,6 +121,17 @@ export function SignatureControl({ kind, url, onChanged, hrView }: { kind: Signa
       >
         <PenLine size={13} /> {busy ? "Saving…" : url ? "Replace" : "Upload"}
       </button>
+      {canDraw && (
+        <button
+          type="button"
+          onClick={() => setDrawing(true)}
+          disabled={busy}
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-40"
+        >
+          <Signature size={13} /> Draw
+        </button>
+      )}
+      {drawing && <SignaturePadModal onClose={() => setDrawing(false)} onSave={saveDrawn} />}
       {url && (
         <button
           type="button"
@@ -179,6 +219,8 @@ export function SignoffBar({
   onSign,
   onWithdraw,
   disabled,
+  checkerRole = "sr_accounting_assistant",
+  secondCheckerRole,
 }: {
   voucherKey: string;
   total: number;
@@ -186,16 +228,24 @@ export function SignoffBar({
   onSign: (voucherKey: string, step: SignoffStep, total: number) => void;
   onWithdraw: (voucherKey: string, step: SignoffStep) => void;
   disabled?: boolean;
+  // Who marks it as checked: the Sr. Accounting Assistant (vouchers), or the CFO (13th month).
+  checkerRole?: Role;
+  // A second Checked by (13th month, phase 111); released waits for both.
+  secondCheckerRole?: Role;
 }) {
   const { currentUser, currentEmployee, isRealAccount } = useHris();
   if (!isRealAccount) return null;
   const roles = currentUser?.roles ?? [];
   const isHr = roles.includes("hr_admin");
+  const who = (r: Role) => ({ cfo: "CFO", treasurer: "Treasurer" } as Partial<Record<Role, string>>)[r] ?? r;
   const steps: { step: SignoffStep; label: string; action: string; canSign: boolean }[] = [
-    { step: "checked", label: "Checked", action: "Mark as checked", canSign: roles.includes("sr_accounting_assistant") },
+    { step: "checked", label: secondCheckerRole ? `Checked (${who(checkerRole)})` : "Checked", action: "Mark as checked", canSign: roles.includes(checkerRole) },
+    ...(secondCheckerRole
+      ? [{ step: "checked2" as const, label: `Checked (${who(secondCheckerRole)})`, action: "Mark as checked", canSign: roles.includes(secondCheckerRole) }]
+      : []),
     { step: "released", label: "Released", action: "Mark as released", canSign: roles.includes("treasurer") },
   ];
-  const checked = validSignoff(signoffs, voucherKey, "checked", total);
+  const checked = validSignoff(signoffs, voucherKey, "checked", total) && (!secondCheckerRole || validSignoff(signoffs, voucherKey, "checked2", total));
 
   return (
     <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -212,7 +262,7 @@ export function SignoffBar({
               </span>
             ) : any ? (
               <span className="text-[var(--status-warning)]" title={`${label} by ${any.signedByName} when the total was ${any.signedTotal.toFixed(2)}`}>
-                Changed since {label.toLowerCase()} — needs {label === "Checked" ? "re-checking" : "re-releasing"}
+                Changed since {label.toLowerCase()} — needs {label.startsWith("Checked") ? "re-checking" : "re-releasing"}
               </span>
             ) : (
               <span className="text-[var(--text-muted)]">Not yet {label.toLowerCase()}</span>

@@ -18,6 +18,8 @@ import { balanceFor, checkLeaveRequest, isSemiannual, paidLeaveEligibleFrom, tod
 import { ATTACHMENT_ACCEPT, ATTACHMENT_RETENTION_DAYS, KIND_LABEL, LeaveDocuments, prepareUpload, requiredKinds, validateUpload, withFileType } from "@/components/leave/LeaveAttachments";
 import { LeaveApplicationModal, LeaveFormModal, FormProgress, canHeadForm, useLeaveForms } from "@/components/leave/LeaveApplication";
 import { formStage, leaveCategoriesFor, type LeaveForm } from "@/lib/leave-form";
+import { LeaveBalances } from "@/components/leave/LeaveBalances";
+import { MyVlSlYear } from "@/components/leave/MyVlSlYear";
 import type { LeaveAttachmentKind, LeaveRequest, RequestStatus } from "@/lib/types";
 
 const STATUS_TONE: Record<RequestStatus, BadgeTone> = {
@@ -212,13 +214,15 @@ export default function LeaveManagementPage() {
               b.eligibleFrom && today < b.eligibleFrom
                 ? `With pay from ${formatDate(b.eligibleFrom)} (1 year of service)`
                 : isSemiannual(b.leaveType.id)
-                  ? `of ${b.credits} · ${b.period.label.slice(0, 7)}`
+                  ? `of ${b.credits} · usable ${b.period.label.slice(0, 7)}`
                   : `of ${b.credits}`
             }
             compact
           />
         ))}
       </div>
+
+      {currentEmployee && <MyVlSlYear employeeId={currentEmployee.id} leaveTypes={leaveTypes} requests={leaveRequests} today={today} />}
 
       {formsError && <div className="mb-4 rounded-lg border border-[var(--status-critical)]/40 px-3 py-2 text-sm text-[var(--status-critical)]">{formsError}</div>}
 
@@ -331,6 +335,8 @@ export default function LeaveManagementPage() {
           />
         </div>
       )}
+
+      {isHrOrUpper && <LeaveBalances today={today} />}
 
       {isHrOrUpper && (
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-1)] p-4">

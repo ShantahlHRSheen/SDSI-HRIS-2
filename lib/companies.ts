@@ -46,6 +46,14 @@ export interface CompanyConfig {
   voucherSignatories: Signatory[][];
   // 13th month slips (Prepared / Checked / Released); payslip ones if not set.
   thirteenthMonthSignatories?: Signatory[];
+  // Who marks the 13th month as checked (default: the CFO), and whose uploaded
+  // signature prints as Checked by (default: the CFO's own 13th month one).
+  thirteenthMonthCheckerRole?: "cfo" | "treasurer";
+  thirteenthMonthCheckedSignature?: "thirteenth-checked-by" | "released-by";
+  // A second Checked by (phase 111): who signs it, and whose signature prints.
+  // thirteenthMonthSignatories then lists Prepared, Checked, Checked, Released.
+  thirteenthMonthSecondCheckerRole?: "cfo" | "treasurer";
+  thirteenthMonthSecondCheckedSignature?: "thirteenth-checked-by" | "released-by";
   // Placeholder shown in the sign-in email box.
   emailHint: string;
   // Employee numbers of admin-only accounts: people who manage this
@@ -71,6 +79,10 @@ export interface CompanyConfig {
   // 13th month pay counts the Cash Allowance (Other Allowance 1 in the
   // payroll) along with basic pay.
   thirteenthMonthCashAllowance?: boolean;
+  // 13th month slip and sheet without Last Salary, SSS, PhilHealth and Pag-IBIG.
+  thirteenthMonthNoDeductions?: boolean;
+  // ID cards' "Valid until" (YYYY-MM-DD) while it's in the future; else Dec 31 of this year.
+  idCardValidUntil?: string;
   // Each cutoff's Other Allowance, by employee number, for the people whose
   // amount is always the same. When an uploaded payroll file has no Other
   // Allowance column, this much of the ALLOWANCE is Other Allowance and the
@@ -108,6 +120,9 @@ export interface CompanyConfig {
     headerLines: string[];
     allowances: { label: string; amount: number }[];
   };
+  // SSS Maternity Benefit voucher (lib/maternity.ts): who HR starts from for
+  // Checked by, the two Approved by and Released by (employee id, title).
+  maternitySigners?: Record<"check" | "approve1" | "approve2" | "release", { id: string; title: string }>;
   // Confidential Cases (lib/confidential-cases.ts) are seen by HR and these
   // employees (ids) — kept in step with confidential_case_viewers (phase 71).
   confidentialViewerIds?: string[];
@@ -128,6 +143,9 @@ export interface CompanyConfig {
   siteLinks?: { name: string; url: string; about?: string }[];
   // Messages and Meetings (/chat, /meetings — phase 73) are on for this company.
   chat?: boolean;
+  // Time Clock (phase 112): branches whose employees clock in on their phone
+  // (selfie + 100 m geofence). HR always sees it. Empty / missing: off.
+  timeClockBranches?: string[];
   // A payroll import whose Net Pay is rounded (up to 5 centavos off) isn't
   // flagged; the HRIS keeps the exact net pay (lib/payroll-import.ts).
   payrollNetRounding?: boolean;
@@ -232,6 +250,12 @@ export const COMPANIES: Record<CompanyId, CompanyConfig> = {
         wide: true,
       },
     ],
+    maternitySigners: {
+      check: { id: "emp-007", title: "Sr. Accounting Assistant" }, // Wendie Halog
+      approve1: { id: "emp-004", title: "Vice Chairperson" }, // Sheilah A. Magdadaro
+      approve2: { id: "emp-002", title: "CEO" }, // Junrey M. Japitan
+      release: { id: "emp-011", title: "Corporate Treasurer" }, // Joan Mariette Santarina
+    },
     regularization: {
       employerName: "SHANTAHL DIRECT SALES, INC.",
       signatoryId: "emp-001", // Lowel B. Magdadaro
@@ -295,9 +319,21 @@ export const COMPANIES: Record<CompanyId, CompanyConfig> = {
     ],
     thirteenthMonthSignatories: [
       { role: "Prepared by", name: "Sheena A. Evangelista", title: "HR Manager" },
-      { role: "Checked by", name: "Wendie Halog", title: "Sr. Accounting Assistant" },
+      { role: "Checked by", name: "Joan Mariette O. Santarina", title: "Corporate Treasurer" },
+      { role: "Checked by", name: "Maricris Barlinan", title: "Chief Finance Officer" },
       { role: "Released by", name: "Joan Mariette O. Santarina", title: "Corporate Treasurer" },
     ],
+    // Checked by the Corporate Treasurer (her Released-by signature) and the
+    // CFO (her 13th month signature); released by the Treasurer (phase 111).
+    thirteenthMonthCheckerRole: "treasurer",
+    thirteenthMonthCheckedSignature: "released-by",
+    thirteenthMonthSecondCheckerRole: "cfo",
+    thirteenthMonthSecondCheckedSignature: "thirteenth-checked-by",
+    thirteenthMonthNoDeductions: true,
+    // ID cards printed now are valid through 2027.
+    idCardValidUntil: "2027-12-31",
+    // Time Clock pilot: Cabanatuan first.
+    timeClockBranches: ["br-cbt"],
     emailHint: "you@shantahl.com.ph",
   },
   lsmbiz: {

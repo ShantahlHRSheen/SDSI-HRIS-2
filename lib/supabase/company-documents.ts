@@ -47,9 +47,10 @@ export async function replaceCompanyDocument(path: string, file: File): Promise<
 // Signatures printed on vouchers (supabase/migrate_phase23_prepared_by_signature.sql,
 // migrate_phase24_voucher_signoffs.sql): transparent PNGs in signatures/.
 // Prepared by = HR; Checked by = the Sr. Accounting Assistant; Released by =
-// the Corporate Treasurer (HR can manage all three).
-export type SignatureKind = "prepared-by" | "checked-by" | "released-by";
-export const SIGNATURE_KINDS: SignatureKind[] = ["prepared-by", "checked-by", "released-by"];
+// the Corporate Treasurer (HR can manage all three). The 13th month is
+// checked by the CFO instead (phase 107): thirteenth-checked-by.
+export type SignatureKind = "prepared-by" | "checked-by" | "released-by" | "thirteenth-checked-by";
+export const SIGNATURE_KINDS: SignatureKind[] = ["prepared-by", "checked-by", "released-by", "thirteenth-checked-by"];
 const signaturePath = (kind: SignatureKind) => `signatures/${kind}.png`;
 
 // Viewing links (1 hour) for the signatures that have been uploaded.

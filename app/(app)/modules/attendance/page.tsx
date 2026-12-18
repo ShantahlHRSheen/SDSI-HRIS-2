@@ -3,7 +3,7 @@
 import { useApplyApprovedCorrections } from "@/components/attendance/useApplyApprovedCorrections";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CalendarClock, Fingerprint, Pencil, Upload } from "lucide-react";
+import { AlertTriangle, CalendarClock, Download, Fingerprint, Loader2, Pencil, Upload } from "lucide-react";
 import { useHris } from "@/lib/store";
 import { useSelectedPayrollPeriod } from "@/lib/use-payroll-period";
 import { PageHeader } from "@/components/PageHeader";
@@ -63,6 +63,8 @@ export default function AttendancePage() {
   useApplyApprovedCorrections();
 
   const canManage = currentUser?.roles.some((r) => ["hr_admin", "payroll_officer"].includes(r));
+  // The CFO sees everyone's attendance and can export it, but can't import or edit.
+  const canView = canManage || !!currentUser?.roles.includes("cfo");
   const { period, setPeriodId } = useSelectedPayrollPeriod();
 
   const recordsForPeriod = period ? attendancePeriodRecords.filter((r) => r.periodId === period.id) : [];
@@ -185,7 +187,7 @@ export default function AttendancePage() {
     setPeriodId(importTargetPeriodId);
   }
 
-  if (!canManage) {
+  if (!canView) {
     const myRecord = period ? attendancePeriodRecords.find((r) => r.periodId === period.id && r.employeeId === currentEmployee?.id) : undefined;
     return (
       <div>
@@ -247,6 +249,11 @@ export default function AttendancePage() {
         subtitle="Days Worked, Holiday, SL, VL, and Late/Undertime minutes per payroll period — imported from the attendance tracker or entered manually. Overtime pay and leave pay are sourced from approved Overtime/Leave requests, not from here."
         actions={
           <>
+            {recordsForPeriod.length > 0 && period && (
+              <ExportButton period={period} records={recordsForPeriod} byId={byId} />
+            )}
+            {canManage && (
+              <>
             <input ref={fileInputRef} type="file" accept=".xlsx,.xls" multiple className="hidden" onChange={handleFileSelected} />
             <input ref={bioInputRef} type="file" accept=".xlsx,.xls" multiple className="hidden" onChange={handleBiometricsSelected} />
             <button onClick={() => bioInputRef.current?.click()} className="flex items-center gap-1.5 rounded-lg border border-[var(--series-1)] px-3 py-2 text-sm font-medium text-[var(--series-1)] hover:bg-[var(--series-1)]/10">
@@ -255,6 +262,8 @@ export default function AttendancePage() {
             <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-2 text-sm font-medium text-[var(--on-accent)]">
               <Upload size={16} /> Import Excel
             </button>
+              </>
+            )}
           </>
         }
       />
@@ -278,7 +287,7 @@ export default function AttendancePage() {
           <div className="text-sm font-medium text-[var(--text-primary)]">
             Attendance — {period ? `${formatDate(period.start)} – ${formatDate(period.end)}` : "—"}
           </div>
-          {period && (
+          {period && canManage && (
             <button
               onClick={() => setEditTarget({ employee: employees.filter((e) => e.status === "active" || e.status === "on_leave")[0], record: null })}
               className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40"
@@ -304,7 +313,7 @@ export default function AttendancePage() {
                   <th className="px-3 py-2 font-medium">Undertime (min)</th>
                   <th className="px-3 py-2 font-medium" title="Absences / half days, from the attendance record">Absent / half</th>
                   <th className="px-3 py-2 font-medium">Source</th>
-                  <th className="px-3 py-2 font-medium">Actions</th>
+                  {canManage && <th className="px-3 py-2 font-medium">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -362,13 +371,13 @@ export default function AttendancePage() {
                           {rec.absenceInstances || rec.halfDayInstances ? `${rec.absenceInstances ?? 0} / ${rec.halfDayInstances ?? 0}` : "—"}
                         </td>
                         <td className="px-3 py-2"><Badge tone={rec.source === "import" ? "info" : "muted"}>{rec.source}</Badge></td>
-                        <td className="px-3 py-2">
+                        {canManage && <td className="px-3 py-2">
                           {emp && (
                             <button onClick={() => setEditTarget({ employee: emp, record: rec })} className="rounded-lg border border-[var(--border-hairline)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40">
                               Edit
                             </button>
                           )}
-                        </td>
+                        </td>}
                       </tr>
                     );
                   })}
@@ -414,6 +423,54 @@ export default function AttendancePage() {
         />
       )}
     </div>
+  );
+}
+
+// The period's attendance as an Excel file (HR, Payroll and the CFO).
+function ExportButton({ period, records, byId }: { period: { start: string; end: string }; records: AttendancePeriodRecord[]; byId: Map<string, Employee> }) {
+  const [busy, setBusy] = useState(false);
+  async function exportExcel() {
+    setBusy(true);
+    try {
+      const { default: ExcelJS } = await import("exceljs");
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Attendance");
+      ws.columns = [
+        { header: "Employee", key: "name", width: 34 },
+        { header: "Branch", key: "branch", width: 16 },
+        { header: "Department", key: "dept", width: 24 },
+        { header: "Days worked", key: "days", width: 12 },
+        { header: "Holiday", key: "hol", width: 10 },
+        { header: "SL", key: "sl", width: 8 },
+        { header: "VL", key: "vl", width: 8 },
+        { header: "Late (min)", key: "late", width: 11 },
+        { header: "Undertime (min)", key: "under", width: 15 },
+        { header: "Absences", key: "abs", width: 10 },
+        { header: "Half days", key: "half", width: 10 },
+        { header: "Source", key: "src", width: 10 },
+      ];
+      ws.getRow(1).font = { bold: true };
+      const rows = records
+        .map((r) => ({ r, e: byId.get(r.employeeId) }))
+        .sort((a, b) => (a.e && b.e ? fullName(a.e).localeCompare(fullName(b.e)) : 0));
+      for (const { r, e } of rows)
+        ws.addRow({ name: e ? fullName(e) : r.employeeId, branch: e ? branchName(e.branchId) : "", dept: e ? departmentName(e.departmentId) : "", days: r.daysWorked, hol: r.holidayDays, sl: r.slDays, vl: r.vlDays, late: r.lateMinutes, under: r.undertimeMinutes, abs: r.absenceInstances ?? 0, half: r.halfDayInstances ?? 0, src: r.source });
+      ws.views = [{ state: "frozen", ySplit: 1 }];
+      const buf = await wb.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Attendance ${period.start} to ${period.end}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button onClick={exportExcel} disabled={busy} className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--gridline)]/40 disabled:opacity-50">
+      {busy ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} Export Excel
+    </button>
   );
 }
 

@@ -31,6 +31,10 @@ const toEntry = (r: Row): ThirteenthMonthEntry => ({
   sss: Number(r.sss ?? 0),
   philhealth: Number(r.philhealth ?? 0),
   hdmf: Number(r.hdmf ?? 0),
+  // Only once phase 108 is run.
+  included: typeof r.included === "boolean" ? r.included : undefined,
+  // Only once phase 109 is run.
+  vlRecord: (r.vl_record as ThirteenthMonthEntry["vlRecord"]) ?? null,
   updatedBy: String(r.updated_by ?? ""),
   updatedAt: String(r.updated_at ?? ""),
 });
@@ -61,6 +65,7 @@ export async function saveThirteenthMonthEntry(e: ThirteenthMonthEntry, updatedB
         sss: e.sss,
         philhealth: e.philhealth,
         hdmf: e.hdmf,
+        ...(e.included !== undefined ? { included: e.included } : {}),
         updated_by: updatedBy,
         updated_at: new Date().toISOString(),
       },
@@ -114,7 +119,7 @@ export async function signThirteenthMonth(year: number, employeeId: string, step
       throw new Error(
         step === "released"
           ? "Only the Corporate Treasurer can release, and only after it's checked."
-          : "Only the Sr. Accounting Assistant can mark it as checked.",
+          : "You can't mark this as checked — only the 13th month checkers can.",
       );
     throw new Error(error.message);
   }

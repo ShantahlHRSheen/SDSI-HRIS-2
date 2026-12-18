@@ -7,6 +7,9 @@ import { SidebarShell } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
 import { PasswordForm } from "@/components/account/PasswordForm";
 import { SaveErrorToasts } from "@/components/SaveErrorToasts";
+import { PastePhotos } from "@/components/PastePhotos";
+import { PendingNoticeAlert } from "@/components/probation/PendingNoticeAlert";
+import { EvaluationReadyAlert } from "@/components/sales-admin-eval/EvaluationReadyAlert";
 import { NewAnnouncementPopup } from "@/components/bulletin/NewAnnouncementPopup";
 import { AlertTriangle } from "lucide-react";
 import { ChatProvider } from "@/components/chat/ChatProvider";
@@ -74,8 +77,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <button onClick={() => window.location.reload()} className="rounded-lg border border-[var(--border-hairline)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--gridline)]/40">Refresh</button>
             </div>
           )}
+          <PendingNoticeAlert />
+          <EvaluationReadyAlert />
           <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
           <SaveErrorToasts />
+          <PastePhotos />
         </div>
         <NewAnnouncementPopup />
       </div>
