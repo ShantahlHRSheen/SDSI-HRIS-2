@@ -1,19 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, FileSignature, Loader2, Send, Signature, Undo2 } from "lucide-react";
+import { ArrowLeft, FileSignature, Loader2, Pencil, Send, Signature, Undo2 } from "lucide-react";
 import { useHris } from "@/lib/store";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { Modal } from "@/components/Modal";
 import { MySignature } from "@/components/leave/LeaveApplication";
 import { WageIncreaseDocument } from "@/components/management-documents/WageIncreaseDocument";
+import { EditWageIncrease } from "@/components/management-documents/EditWageIncrease";
 import {
   STEP_LABEL,
   fetchManagementDocuments,
   managementDocumentsOn,
   mdMyStep,
   mdSignatureUrls,
+  recallManagementDocument,
   returnManagementDocument,
   sendManagementDocument,
   signManagementDocument,
@@ -50,6 +52,9 @@ export default function ManagementDocumentsPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [signing, setSigning] = useState<{ doc: ManagementDocument; step: MdStep } | null>(null);
   const [signatures, setSignatures] = useState<Partial<Record<MdStep, string>>>({});
+  const [editing, setEditing] = useState(false);
+  const [recalling, setRecalling] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     if (!isRealAccount) return;
@@ -82,16 +87,45 @@ export default function ManagementDocumentsPage() {
   const list = items ?? [];
   const mine = list.filter((d) => mdMyStep(d, me, isHr));
 
+  async function recall(d: ManagementDocument) {
+    if (!confirm("Take this document back to edit it? The signatures on it are cleared, and it has to be signed again.")) return;
+    setRecalling(true);
+    setActionError(null);
+    try {
+      await recallManagementDocument(d.id);
+      reload();
+      setEditing(true);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Couldn't take it back.");
+    } finally {
+      setRecalling(false);
+    }
+  }
+
+  if (open && editing && isHr && open.status === "hr") {
+    return <EditWageIncrease key={open.id} doc={open} onClose={() => setEditing(false)} onSaved={reload} />;
+  }
+
   if (open) {
     const step = mdMyStep(open, me, isHr);
     return (
       <div>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <button onClick={() => setOpenId(null)} className={secondary}>
+          <button onClick={() => (setOpenId(null), setActionError(null))} className={secondary}>
             <ArrowLeft size={15} /> All documents
           </button>
           <div className="flex items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS[open.status].tone}`}>{STATUS[open.status].label}</span>
+            {isHr && open.status === "hr" && (
+              <button onClick={() => (setActionError(null), setEditing(true))} className={secondary}>
+                <Pencil size={15} /> Edit
+              </button>
+            )}
+            {isHr && (open.status === "check" || open.status === "approve") && (
+              <button onClick={() => recall(open)} disabled={recalling} className={secondary}>
+                {recalling ? <Loader2 size={15} className="animate-spin" /> : <Pencil size={15} />} Take back to edit
+              </button>
+            )}
             {step && (
               <button onClick={() => setSigning({ doc: open, step })} className={primary}>
                 {step === "prepare" ? <Send size={15} /> : <Signature size={15} />} {step === "prepare" ? "Sign & send" : `Sign as ${STEP_LABEL[step]}`}
@@ -99,6 +133,7 @@ export default function ManagementDocumentsPage() {
             )}
           </div>
         </div>
+        {actionError && <div className="mb-4 rounded-lg border border-[var(--status-critical)]/40 px-3 py-2 text-sm text-[var(--status-critical)]">{actionError}</div>}
         {open.returnedNote && open.status === "hr" && (
           <div className="mb-4 rounded-lg border border-[var(--status-critical)]/40 px-3 py-2 text-sm text-[var(--status-critical)]">
             Returned by {open.returnedBy}: {open.returnedNote}
