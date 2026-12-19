@@ -146,13 +146,13 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
         </table>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-[#d4d4d4] bg-[#fff]">
-        <table className="w-max min-w-full border-collapse text-xs tabular-nums">
-          <thead>
+      {/* Scrolls inside its own box so the headings (top) and the names (left) stay in view. */}
+      <div className="max-h-[75vh] overflow-auto rounded-xl border border-[#d4d4d4] bg-[#fff]">
+        <table className="w-max min-w-full border-separate border-spacing-0 text-xs tabular-nums">
+          <thead className="sticky top-0 z-20">
             <tr>
-              <th colSpan={3} className="sticky left-0 z-10 bg-[#1F5E3B] px-2 py-1.5 text-left font-semibold text-white">
-                Employee
-              </th>
+              <th className="sticky left-0 z-30 bg-[#1F5E3B] px-2 py-1.5 text-left font-semibold text-white">Employee</th>
+              <th colSpan={2} className="bg-[#1F5E3B]" />
               {GROUPS.map((g) => (
                 <th key={g.title} colSpan={g.cols.length} className={`${g.tone} border-l border-white/30 px-2 py-1.5 text-center font-semibold text-white`}>
                   {g.title}
@@ -160,12 +160,12 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
               ))}
             </tr>
             <tr className="text-[#666]">
-              <th className="sticky left-0 z-10 min-w-[190px] border-b border-[#d4d4d4] bg-[#fff] px-2 py-2 text-left font-medium">Name</th>
-              <th className="min-w-[150px] border-b border-[#d4d4d4] px-2 py-2 text-left font-medium">Position</th>
-              <th className="min-w-[150px] border-b border-[#d4d4d4] px-2 py-2 text-left font-medium">Classification</th>
+              <th className="sticky left-0 z-30 min-w-[190px] border-r border-b border-[#d4d4d4] bg-[#fff] px-2 py-2 text-left font-medium">Name</th>
+              <th className="min-w-[150px] border-b border-[#d4d4d4] bg-[#fff] px-2 py-2 text-left font-medium">Position</th>
+              <th className="min-w-[150px] border-b border-[#d4d4d4] bg-[#fff] px-2 py-2 text-left font-medium">Classification</th>
               {GROUPS.flatMap((g) =>
                 g.cols.map((c) => (
-                  <th key={g.title + c.key} className={`max-w-[96px] min-w-[84px] border-b border-l border-[#d4d4d4] px-2 py-2 text-right align-bottom font-medium ${c.green ? `${green} font-semibold` : ""}`}>
+                  <th key={g.title + c.key} className={`max-w-[96px] min-w-[84px] border-b border-l border-[#d4d4d4] px-2 py-2 text-right align-bottom font-medium ${c.green ? `${green} font-semibold` : "bg-[#fff]"}`}>
                     {c.label}
                   </th>
                 )),
@@ -174,13 +174,13 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
           </thead>
           <tbody>
             {d.rows.map((r) => (
-              <tr key={r.no} className="border-b border-[#e5e5e5]">
-                <td className="sticky left-0 z-10 bg-[#fff] px-2 py-1.5 font-medium whitespace-nowrap text-[#111]">{r.name}</td>
-                <td className="px-2 py-1.5 whitespace-nowrap text-[#444]">{r.position}</td>
-                <td className="px-2 py-1.5 whitespace-nowrap text-[#444]">{r.classification}</td>
+              <tr key={r.no}>
+                <td className="sticky left-0 z-10 border-r border-b border-[#e5e5e5] bg-[#fff] px-2 py-1.5 font-medium whitespace-nowrap text-[#111]">{r.name}</td>
+                <td className="border-b border-[#e5e5e5] px-2 py-1.5 whitespace-nowrap text-[#444]">{r.position}</td>
+                <td className="border-b border-[#e5e5e5] px-2 py-1.5 whitespace-nowrap text-[#444]">{r.classification}</td>
                 {GROUPS.flatMap((g) =>
                   g.cols.map((c) => (
-                    <td key={g.title + c.key} className={`border-l border-[#e5e5e5] px-2 py-1.5 text-right ${c.strong ? "font-semibold" : ""} ${c.green ? green : c.highlight ? hl : "text-[#111]"}`}>
+                    <td key={g.title + c.key} className={`border-b border-l border-[#e5e5e5] px-2 py-1.5 text-right ${c.strong ? "font-semibold" : ""} ${c.green ? green : c.highlight ? hl : "text-[#111]"}`}>
                       {money(r[c.key] as number | null)}
                     </td>
                   )),
@@ -188,7 +188,7 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
               </tr>
             ))}
             <tr className="font-semibold">
-              <td className="sticky left-0 z-10 bg-[#fff] px-2 py-2 text-[#111]">TOTAL</td>
+              <td className="sticky left-0 z-10 border-r border-[#e5e5e5] bg-[#fff] px-2 py-2 text-[#111]">TOTAL</td>
               <td colSpan={2} />
               {GROUPS.flatMap((g) =>
                 g.cols.map((c) => (
