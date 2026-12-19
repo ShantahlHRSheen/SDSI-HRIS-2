@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Check, CloudUpload, Download, Loader2, RefreshCw, RotateCcw, Share2, SwitchCamera } from "lucide-react";
-import { composePhotobooth, PHOTOBOOTH_HOURS, uploadBoothPhoto, type PhotoboothLayout } from "@/lib/photobooth";
+import { composePhotobooth, uploadBoothPhoto, type PhotoboothLayout } from "@/lib/photobooth";
 
 const SHOTS = 4;
 const COUNTDOWN = 3;
@@ -204,7 +204,7 @@ export function Photobooth({ layout, filePrefix, employeeId, onUploaded }: { lay
                 className="flex items-center gap-2 rounded-xl bg-[var(--series-1)] px-5 py-3 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-60"
               >
                 {upload === "busy" ? <Loader2 size={16} className="animate-spin" /> : upload === "done" ? <Check size={16} /> : <CloudUpload size={16} />}
-                {upload === "busy" ? "Uploading…" : upload === "done" ? "Uploaded" : "Upload to Today's photos"}
+                {upload === "busy" ? "Uploading…" : upload === "done" ? "Uploaded" : "Upload to Recent photos"}
               </button>
             )}
             <button onClick={download} className="flex items-center gap-2 rounded-xl bg-[var(--series-1)] px-5 py-3 text-sm font-semibold text-[var(--on-accent)]">
@@ -237,8 +237,8 @@ export function Photobooth({ layout, filePrefix, employeeId, onUploaded }: { lay
       <p className="mt-3 text-center text-xs text-[var(--text-muted)]">
  {phase === "done"
           ? upload === "done"
-            ? `Uploaded — everyone can see it under Today's photos for ${PHOTOBOOTH_HOURS} hours, then it's deleted.`
-            : `Not uploaded yet. Uploaded photos are shown to everyone for ${PHOTOBOOTH_HOURS} hours, then deleted.`
+            ? "Uploaded — everyone can see it under Recent photos for 2 days, then it's deleted."
+            : "Not uploaded yet. Uploaded photos are shown to everyone for 2 days, then deleted."
           : `Get ready: ${SHOTS} photos, ${COUNTDOWN} seconds apart. The first one goes in the big frame.`}
       </p>
     </div>
