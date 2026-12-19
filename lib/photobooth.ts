@@ -1,4 +1,5 @@
 import { currentCompany } from "./companies";
+import { getSupabaseClient } from "./supabase/client";
 
 // Photobooth (Stage 1): the company's layout and where its photo frames are,
 // in the layout image's own pixels. The first frame is the big one (the first
@@ -116,4 +117,62 @@ export async function composePhotobooth(layout: PhotoboothLayout, shots: HTMLCan
   }
   g.putImageData(out, 0, 0);
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't make the photo."))), "image/jpeg", 0.92));
+}
+
+// ---- Stage 2: shared for 24 hours (supabase/migrate_phase114_photobooth.sql) ----
+
+
+export const PHOTOBOOTH_BUCKET = "photobooth";
+export const PHOTOBOOTH_HOURS = 24;
+
+export interface BoothPhoto {
+  name: string; // <employee id>__<time>.jpg
+  employeeId: string;
+  createdAt: string;
+}
+
+const bucket = () => getSupabaseClient().storage.from(PHOTOBOOTH_BUCKET);
+const setupError = (msg: string) =>
+  /bucket|not found/i.test(msg) ? "Uploading photobooth photos isn't set up yet — ask HR to run the latest database update." : msg;
+
+export async function uploadBoothPhoto(employeeId: string, jpeg: Blob): Promise<BoothPhoto> {
+  const name = `${employeeId}__${Date.now()}.jpg`;
+  const { error } = await bucket().upload(name, jpeg, { contentType: "image/jpeg", upsert: false });
+  if (error) throw new Error(setupError(error.message));
+  return { name, employeeId, createdAt: new Date().toISOString() };
+}
+
+// Photos of the last 24 hours, newest first.
+export async function listBoothPhotos(): Promise<BoothPhoto[]> {
+  const { data, error } = await bucket().list("", { limit: 1000, sortBy: { column: "created_at", order: "desc" } });
+  if (error) throw new Error(setupError(error.message));
+  const since = Date.now() - PHOTOBOOTH_HOURS * 3600_000;
+  return (data ?? [])
+    .filter((f) => f.name.includes("__") && f.created_at && new Date(f.created_at).getTime() >= since)
+    .map((f) => ({ name: f.name, employeeId: f.name.split("__")[0], createdAt: f.created_at as string }));
+}
+
+// Deletes photos older than 24 hours (anyone signed in may). Quietly does
+// nothing if it can't.
+export async function removeOldBoothPhotos(): Promise<number> {
+  const { data } = await bucket().list("", { limit: 1000, sortBy: { column: "created_at", order: "asc" } });
+  const cutoff = Date.now() - PHOTOBOOTH_HOURS * 3600_000;
+  const old = (data ?? []).filter((f) => f.created_at && new Date(f.created_at).getTime() < cutoff).map((f) => f.name);
+  if (!old.length) return 0;
+  const { data: removed } = await bucket().remove(old);
+  return removed?.length ?? 0;
+}
+
+export async function deleteBoothPhoto(name: string): Promise<void> {
+  const { data, error } = await bucket().remove([name]);
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error("You can delete only your own photos.");
+}
+
+export async function boothPhotoUrls(names: string[]): Promise<Record<string, string>> {
+  if (!names.length) return {};
+  const { data } = await bucket().createSignedUrls(names, 3600);
+  const out: Record<string, string> = {};
+  for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl;
+  return out;
 }
