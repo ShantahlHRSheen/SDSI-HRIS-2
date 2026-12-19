@@ -2,7 +2,7 @@
 
 import { AlertTriangle } from "lucide-react";
 import type { ManagementDocument, MdStep, WageIncreaseRow } from "@/lib/management-documents";
-import { STEP_LABEL, mdSignedAt } from "@/lib/management-documents";
+import { STEP_LABEL, byNewTotal, mdSignedAt } from "@/lib/management-documents";
 
 const money = (n: number | null | undefined) => (n == null ? "—" : (Number(n) || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const peso = (n: number | null | undefined) => (n == null ? "—" : `₱${money(n)}`);
@@ -174,7 +174,7 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
             </tr>
           </thead>
           <tbody>
-            {d.rows.map((r) => (
+            {byNewTotal(d.rows).map((r) => (
               <tr key={r.no}>
                 <td className="sticky left-0 z-10 border-r border-b border-[#e5e5e5] bg-[#fff] px-2 py-1.5 font-medium whitespace-nowrap text-[#111]">{r.name}</td>
                 <td className="border-b border-[#e5e5e5] px-2 py-1.5 whitespace-nowrap text-[#444]">{r.position}</td>
