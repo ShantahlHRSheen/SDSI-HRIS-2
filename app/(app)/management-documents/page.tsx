@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Download, FileSignature, Loader2, Pencil, Send, Signature, Undo2 } from "lucide-react";
+import { ArrowLeft, Download, FileSignature, Loader2, Pencil, Printer, Send, Signature, Undo2 } from "lucide-react";
 import { useHris } from "@/lib/store";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
@@ -10,6 +10,8 @@ import { MySignature } from "@/components/leave/LeaveApplication";
 import { WageIncreaseDocument } from "@/components/management-documents/WageIncreaseDocument";
 import { EditWageIncrease } from "@/components/management-documents/EditWageIncrease";
 import { wageIncreaseXlsx } from "@/lib/wage-increase-export";
+import { WageIncreasePrint } from "@/components/management-documents/WageIncreasePrint";
+import { PrintStack } from "@/components/vouchers/PrintStack";
 import {
   STEP_LABEL,
   fetchManagementDocuments,
@@ -57,6 +59,8 @@ export default function ManagementDocumentsPage() {
   const [recalling, setRecalling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const stopPrinting = useCallback(() => setPrinting(false), []);
 
   const reload = useCallback(() => {
     if (!isRealAccount) return;
@@ -136,6 +140,9 @@ export default function ManagementDocumentsPage() {
           </button>
           <div className="flex items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS[open.status].tone}`}>{STATUS[open.status].label}</span>
+            <button onClick={() => setPrinting(true)} disabled={printing} className={secondary}>
+              <Printer size={15} /> Print
+            </button>
             <button onClick={() => exportXlsx(open)} disabled={exporting} className={secondary}>
               {exporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Export Excel
             </button>
@@ -163,6 +170,11 @@ export default function ManagementDocumentsPage() {
           </div>
         )}
         <WageIncreaseDocument doc={open} signatures={signatures} />
+        {printing && (
+          <PrintStack onDone={stopPrinting}>
+            <WageIncreasePrint doc={open} signatures={signatures} />
+          </PrintStack>
+        )}
         {signing && <SignModal doc={signing.doc} step={signing.step} onClose={() => setSigning(null)} onChanged={reload} />}
       </div>
     );
