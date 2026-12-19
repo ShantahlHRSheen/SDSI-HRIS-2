@@ -49,6 +49,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Pag-IBIG Loan Form", href: "/pagibig-loan", roles: ALL_ROLES, built: true },
       { label: "Employee Handbook", href: "/handbook", roles: ALL_ROLES, built: true },
       { label: "Exchange Gift", href: "/exchange-gift", roles: ALL_ROLES, built: true },
+      // Only where the company has a photobooth layout (lib/photobooth.ts; components/Sidebar.tsx).
+      { label: "Photobooth", href: "/photobooth", roles: ALL_ROLES, built: true },
     ],
   },
   {

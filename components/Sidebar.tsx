@@ -17,6 +17,7 @@ import { useWorkforceBadges } from "./workforce/WorkforceBadges";
 import { useChat } from "./chat/ChatProvider";
 import { chatEnabled } from "@/lib/chat";
 import { timeClockFor } from "@/lib/time-clock";
+import { photoboothLayout } from "@/lib/photobooth";
 import { hasHiringRecords } from "@/lib/hiring";
 
 // Icons for the menu's groups (lib/nav.ts).
@@ -112,7 +113,8 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
               (item.roles.some((r) => roles.includes(r)) || (item.href === "/sales-admin-evaluation" && evaluationHead) || (item.href === "/confidential-cases" && canSeeConfidential(roles, meId)) || (item.href === "/hiring" && hiring)) &&
               !(item.href === "/messages" && messagesHidden) &&
               !((item.href === "/chat" || item.href === "/meetings") && !chatEnabled()) &&
-              !(item.href === "/time-clock" && !timeClockFor(roles, currentEmployee?.branchId)),
+              !(item.href === "/time-clock" && !timeClockFor(roles, currentEmployee?.branchId)) &&
+              !(item.href === "/photobooth" && !photoboothLayout()),
           );
           if (items.length === 0) return null;
           const links = (
