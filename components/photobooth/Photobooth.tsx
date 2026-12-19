@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Download, Loader2, RefreshCw, RotateCcw, Share2, SwitchCamera } from "lucide-react";
-import { composePhotobooth, type PhotoboothLayout } from "@/lib/photobooth";
+import { Camera, Check, CloudUpload, Download, Loader2, RefreshCw, RotateCcw, Share2, SwitchCamera } from "lucide-react";
+import { composePhotobooth, PHOTOBOOTH_HOURS, uploadBoothPhoto, type PhotoboothLayout } from "@/lib/photobooth";
 
 const SHOTS = 4;
 const COUNTDOWN = 3;
@@ -10,7 +10,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Takes 4 photos with a countdown (the first goes in the big frame), then puts
 // them into the company's layout to download or share.
-export function Photobooth({ layout, filePrefix }: { layout: PhotoboothLayout; filePrefix: string }) {
+export function Photobooth({ layout, filePrefix, employeeId, onUploaded }: { layout: PhotoboothLayout; filePrefix: string; employeeId?: string; onUploaded?: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const [facing, setFacing] = useState<"user" | "environment">("user");
@@ -21,6 +21,7 @@ export function Photobooth({ layout, filePrefix }: { layout: PhotoboothLayout; f
   const [flash, setFlash] = useState(false);
   const [shots, setShots] = useState<string[]>([]);
   const [result, setResult] = useState<{ blob: Blob; url: string; name: string } | null>(null);
+  const [upload, setUpload] = useState<"" | "busy" | "done">("");
 
   const startCamera = useCallback(async (mode: "user" | "environment") => {
     stream.current?.getTracks().forEach((t) => t.stop());
@@ -67,6 +68,7 @@ export function Photobooth({ layout, filePrefix }: { layout: PhotoboothLayout; f
 
   async function shoot() {
     setResult(null);
+    setUpload("");
     setShots([]);
     setPhase("shooting");
     const taken: HTMLCanvasElement[] = [];
@@ -109,6 +111,20 @@ export function Photobooth({ layout, filePrefix }: { layout: PhotoboothLayout; f
     a.href = result.url;
     a.download = result.name;
     a.click();
+  }
+
+  async function uploadIt() {
+    if (!result || !employeeId) return;
+    setUpload("busy");
+    setError(null);
+    try {
+      await uploadBoothPhoto(employeeId, result.blob);
+      setUpload("done");
+      onUploaded?.();
+    } catch (e) {
+      setUpload("");
+      setError(e instanceof Error ? e.message : "Couldn't upload the photo.");
+    }
   }
 
   async function share() {
@@ -181,6 +197,16 @@ export function Photobooth({ layout, filePrefix }: { layout: PhotoboothLayout; f
         )}
         {phase === "done" && (
           <>
+            {employeeId && (
+              <button
+                onClick={uploadIt}
+                disabled={upload !== ""}
+                className="flex items-center gap-2 rounded-xl bg-[var(--series-1)] px-5 py-3 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-60"
+              >
+                {upload === "busy" ? <Loader2 size={16} className="animate-spin" /> : upload === "done" ? <Check size={16} /> : <CloudUpload size={16} />}
+                {upload === "busy" ? "Uploading…" : upload === "done" ? "Uploaded" : "Upload to Today's photos"}
+              </button>
+            )}
             <button onClick={download} className="flex items-center gap-2 rounded-xl bg-[var(--series-1)] px-5 py-3 text-sm font-semibold text-[var(--on-accent)]">
               <Download size={16} /> Download
             </button>
@@ -209,7 +235,11 @@ export function Photobooth({ layout, filePrefix }: { layout: PhotoboothLayout; f
         )}
       </div>
       <p className="mt-3 text-center text-xs text-[var(--text-muted)]">
-        {phase === "done" ? "Saved only on this device until you download or share it." : `Get ready: ${SHOTS} photos, ${COUNTDOWN} seconds apart. The first one goes in the big frame.`}
+ {phase === "done"
+          ? upload === "done"
+            ? `Uploaded — everyone can see it under Today's photos for ${PHOTOBOOTH_HOURS} hours, then it's deleted.`
+            : `Not uploaded yet. Uploaded photos are shown to everyone for ${PHOTOBOOTH_HOURS} hours, then deleted.`
+          : `Get ready: ${SHOTS} photos, ${COUNTDOWN} seconds apart. The first one goes in the big frame.`}
       </p>
     </div>
   );
