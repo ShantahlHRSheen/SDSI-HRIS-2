@@ -1,5 +1,5 @@
 import type { ManagementDocument, MdStep, WageIncreaseRow } from "./management-documents";
-import { STEP_LABEL, mdSignedAt } from "./management-documents";
+import { STEP_LABEL, byNewTotal, mdSignedAt } from "./management-documents";
 
 // Excel copy of a salary increase document (Management Documents), laid out
 // like HR's Excel: the computation sheet with the daily increase in green,
@@ -147,7 +147,7 @@ export async function wageIncreaseXlsx(doc: ManagementDocument, signatureUrls: P
   ws.getRow(hr).height = 58;
 
   let r = hr + 1;
-  for (const row of d.rows) {
+  for (const row of byNewTotal(d.rows)) {
     [row.no, row.name, row.position, row.payType, row.classification].forEach((v, i) => (ws.getCell(r, i + 1).value = v));
     cols.forEach((c, i) => {
       const cell = ws.getCell(r, 6 + i);
