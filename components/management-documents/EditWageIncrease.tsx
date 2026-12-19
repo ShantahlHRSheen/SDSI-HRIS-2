@@ -5,7 +5,7 @@ import { Loader2, Plus, Save, Trash2, X } from "lucide-react";
 import { useHris } from "@/lib/store";
 import { positionTitle } from "@/lib/helpers";
 import { activeEmployees } from "@/lib/dashboard-metrics";
-import { saveManagementDocument, type ManagementDocument } from "@/lib/management-documents";
+import { byNewTotal, saveManagementDocument, type ManagementDocument } from "@/lib/management-documents";
 import { inputOf, recompute, type WageIncreaseInput } from "@/lib/wage-increase";
 
 const primary = "flex items-center gap-1.5 rounded-lg bg-[var(--series-1)] px-3 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40";
@@ -30,7 +30,8 @@ export function EditWageIncrease({ doc, onClose, onSaved }: { doc: ManagementDoc
   const [oldMin, setOldMin] = useState(String(d.inputs.oldMinimum));
   const [newMin, setNewMin] = useState(String(d.inputs.newMinimum));
   const [notes, setNotes] = useState(d.notes.join("\n"));
-  const [rows, setRows] = useState<WageIncreaseInput[]>(() => d.rows.map(inputOf));
+  // Highest to lowest salary, as in the document (kept in place while typing).
+  const [rows, setRows] = useState<WageIncreaseInput[]>(() => byNewTotal(d.rows).map(inputOf));
   const [adding, setAdding] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +67,7 @@ export function EditWageIncrease({ doc, onClose, onSaved }: { doc: ManagementDoc
           monthlyAllowance: monthly ? (e.monthlyAllowance ?? 0) : 0,
           accountingIncrease: 0,
         },
-      ].sort((a, b) => a.name.localeCompare(b.name)),
+      ],
     );
     setAdding("");
   }
