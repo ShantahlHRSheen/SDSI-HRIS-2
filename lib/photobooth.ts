@@ -12,29 +12,58 @@ export interface PhotoFrame {
   angle: number;
 }
 export interface PhotoboothLayout {
+  id: string;
+  name: string;
   src: string;
   width: number;
   height: number;
   frames: PhotoFrame[];
+  // How far the empty frame's tint may drift (glow, shading) and still count
+  // as empty: default 13.
+  tint?: number;
   // See-through parts of the layout over a frame (tape): over the photo they
   // show as a light, see-through layer, as lighter than the grey they are.
   overlays?: { x0: number; y0: number; x1: number; y1: number }[];
 }
 
-const SDSI_LAYOUT: PhotoboothLayout = {
-  src: "/brand/shantahl-photobooth.webp",
-  width: 1536,
-  height: 1024,
-  frames: [
-    { cx: 1027.5, cy: 307.5, w: 764, h: 466, angle: -0.054 },
-    { cx: 298, cy: 749.5, w: 437, h: 310, angle: 0 },
-    { cx: 767.5, cy: 749.5, w: 432, h: 308, angle: 0 },
-    { cx: 1237, cy: 748.5, w: 435, h: 308, angle: 0 },
-  ],
-};
+// A frame's photo shows only where the layout has its grey placeholder, so a
+// frame can be measured a little generously: the border and stickers stay on top.
+const SDSI_LAYOUTS: PhotoboothLayout[] = [
+  {
+    id: "shantahl",
+    name: "Shantahl",
+    src: "/brand/shantahl-photobooth.webp",
+    width: 1536,
+    height: 1024,
+    frames: [
+      { cx: 1027.5, cy: 307.5, w: 764, h: 466, angle: -0.054 },
+      { cx: 298, cy: 749.5, w: 437, h: 310, angle: 0 },
+      { cx: 767.5, cy: 749.5, w: 432, h: 308, angle: 0 },
+      { cx: 1237, cy: 748.5, w: 435, h: 308, angle: 0 },
+    ],
+  },
+  {
+    id: "yearend-fahr",
+    name: "Finance, Accounting & HR Year-End Party",
+    src: "/brand/shantahl-photobooth-yearend-fahr.webp",
+    width: 1536,
+    height: 1024,
+    tint: 34, // neon glow tints the frames' edges pink
+    frames: [
+      { cx: 1040, cy: 302, w: 800, h: 512, angle: -0.065 },
+      { cx: 294, cy: 744, w: 456, h: 320, angle: 0 },
+      { cx: 764.5, cy: 744, w: 453, h: 320, angle: 0 },
+      { cx: 1235, cy: 744, w: 454, h: 320, angle: 0 },
+    ],
+  },
+];
 
+export function photoboothLayouts(): PhotoboothLayout[] {
+  return currentCompany().id === "sdsi" ? SDSI_LAYOUTS : [];
+}
+// The first layout (Bulletin Board, menu): null when the company has none.
 export function photoboothLayout(): PhotoboothLayout | null {
-  return currentCompany().id === "sdsi" ? SDSI_LAYOUT : null;
+  return photoboothLayouts()[0] ?? null;
 }
 
 const loadImage = (src: string) =>
@@ -45,10 +74,13 @@ const loadImage = (src: string) =>
     im.src = src;
   });
 
-// The layout's own grey placeholder (the empty photo frame): low colour, mid grey.
-const isPlaceholder = (r: number, g: number, b: number) => {
-  const mx = Math.max(r, g, b);
-  return mx - Math.min(r, g, b) < 16 && mx > 105 && mx < 224;
+// The layout's own placeholder (the empty photo frame): the same tint as the
+// frame's centre (grey, or a bluish grey), a little darker (shading) or lighter.
+type Ref = [number, number, number];
+const isPlaceholder = (r: number, g: number, b: number, ref: Ref, tint = 13) => {
+  const v = Math.max(r, g, b);
+  const rv = Math.max(...ref);
+  return Math.abs(r - b - (ref[0] - ref[2])) < tint && Math.abs(g - b - (ref[1] - ref[2])) < tint && v > rv - 85 && v < rv + (tint > 13 ? 40 : 28);
 };
 
 // Puts the shots into the layout: each photo fills its frame (cropped to fit),
@@ -83,6 +115,8 @@ export async function composePhotobooth(layout: PhotoboothLayout, shots: HTMLCan
   // Put the layout back over each frame's area wherever it isn't the grey placeholder.
   const out = g.getImageData(0, 0, layout.width, layout.height);
   for (const f of layout.frames) {
+    const kc = (Math.round(f.cy) * layout.width + Math.round(f.cx)) * 4;
+    const ref: Ref = [base.data[kc], base.data[kc + 1], base.data[kc + 2]];
     const r = Math.hypot(f.w, f.h) / 2 + 12;
     const x0 = Math.max(0, Math.floor(f.cx - r));
     const x1 = Math.min(layout.width, Math.ceil(f.cx + r));
@@ -92,7 +126,7 @@ export async function composePhotobooth(layout: PhotoboothLayout, shots: HTMLCan
       for (let x = x0; x < x1; x++) {
         const k = (y * layout.width + x) * 4;
         const [rr, gg, bb] = [base.data[k], base.data[k + 1], base.data[k + 2]];
-        if (!isPlaceholder(rr, gg, bb)) {
+        if (!isPlaceholder(rr, gg, bb, ref, layout.tint)) {
           out.data[k] = rr;
           out.data[k + 1] = gg;
           out.data[k + 2] = bb;
@@ -108,7 +142,7 @@ export async function composePhotobooth(layout: PhotoboothLayout, shots: HTMLCan
       for (let y = o.y0; y < o.y1; y++) {
         const k = (y * layout.width + x) * 4;
         const [rr, gg, bb] = [base.data[k], base.data[k + 1], base.data[k + 2]];
-        if (!isPlaceholder(rr, gg, bb)) continue;
+        if (!isPlaceholder(rr, gg, bb, [grey, grey, grey])) continue;
         const a = Math.min(Math.max(((rr + gg + bb) / 3 - grey - 3) / (255 - grey), 0), 0.85);
         if (a <= 0) continue;
         for (let ch = 0; ch < 3; ch++) out.data[k + ch] = Math.round(out.data[k + ch] * (1 - a) + 248 * a);
