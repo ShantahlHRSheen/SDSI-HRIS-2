@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, FileSignature, Loader2, Pencil, Send, Signature, Undo2 } from "lucide-react";
+import { ArrowLeft, Download, FileSignature, Loader2, Pencil, Send, Signature, Undo2 } from "lucide-react";
 import { useHris } from "@/lib/store";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
@@ -9,6 +9,7 @@ import { Modal } from "@/components/Modal";
 import { MySignature } from "@/components/leave/LeaveApplication";
 import { WageIncreaseDocument } from "@/components/management-documents/WageIncreaseDocument";
 import { EditWageIncrease } from "@/components/management-documents/EditWageIncrease";
+import { wageIncreaseXlsx } from "@/lib/wage-increase-export";
 import {
   STEP_LABEL,
   fetchManagementDocuments,
@@ -55,6 +56,7 @@ export default function ManagementDocumentsPage() {
   const [editing, setEditing] = useState(false);
   const [recalling, setRecalling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const reload = useCallback(() => {
     if (!isRealAccount) return;
@@ -102,6 +104,24 @@ export default function ManagementDocumentsPage() {
     }
   }
 
+  async function exportXlsx(d: ManagementDocument) {
+    setExporting(true);
+    setActionError(null);
+    try {
+      const blob = await wageIncreaseXlsx(d, signatures);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${d.title.replace(/[\\/:*?"<>|]/g, "-")}.xlsx`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Couldn't export.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   if (open && editing && isHr && open.status === "hr") {
     return <EditWageIncrease key={open.id} doc={open} onClose={() => setEditing(false)} onSaved={reload} />;
   }
@@ -116,6 +136,9 @@ export default function ManagementDocumentsPage() {
           </button>
           <div className="flex items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS[open.status].tone}`}>{STATUS[open.status].label}</span>
+            <button onClick={() => exportXlsx(open)} disabled={exporting} className={secondary}>
+              {exporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Export Excel
+            </button>
             {isHr && open.status === "hr" && (
               <button onClick={() => (setActionError(null), setEditing(true))} className={secondary}>
                 <Pencil size={15} /> Edit
