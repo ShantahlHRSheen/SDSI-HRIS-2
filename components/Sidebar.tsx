@@ -18,6 +18,7 @@ import { useChat } from "./chat/ChatProvider";
 import { chatEnabled } from "@/lib/chat";
 import { timeClockFor } from "@/lib/time-clock";
 import { photoboothLayout } from "@/lib/photobooth";
+import { managementDocumentsOn } from "@/lib/management-documents";
 import { hasHiringRecords } from "@/lib/hiring";
 
 // Icons for the menu's groups (lib/nav.ts).
@@ -114,7 +115,8 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
               !(item.href === "/messages" && messagesHidden) &&
               !((item.href === "/chat" || item.href === "/meetings") && !chatEnabled()) &&
               !(item.href === "/time-clock" && !timeClockFor(roles, currentEmployee?.branchId)) &&
-              !(item.href === "/photobooth" && !photoboothLayout()),
+              !(item.href === "/photobooth" && !photoboothLayout()) &&
+              !(item.href === "/management-documents" && !managementDocumentsOn()),
           );
           if (items.length === 0) return null;
           const links = (

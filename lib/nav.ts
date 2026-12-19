@@ -99,6 +99,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Vouchers", href: "/modules/vouchers", roles: ["hr_admin", "payroll_officer", "sr_accounting_assistant", "treasurer", "cfo", "upper_management", "sys_admin"], built: true },
       // Seen by HR, the voucher's signers and the employee (the list is filtered by the database).
       { label: "Maternity Benefit", href: "/maternity-benefit", roles: ALL_ROLES, built: true },
+      // SDSI only (lib/management-documents.ts; components/Sidebar.tsx). HR, and upper management once HR sends a document.
+      { label: "Management Documents", href: "/management-documents", roles: ["hr_admin", "cfo", "upper_management"], built: true },
       { label: "13th Month Pay", href: "/modules/thirteenth-month", roles: ["hr_admin", "payroll_officer", "sr_accounting_assistant", "treasurer", "cfo", "upper_management"], built: true },
       { label: "Government Reports", href: "/modules/gov-reports", roles: ["hr_admin", "payroll_officer"], built: true },
     ],
