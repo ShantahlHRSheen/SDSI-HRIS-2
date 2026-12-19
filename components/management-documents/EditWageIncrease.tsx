@@ -64,6 +64,7 @@ export function EditWageIncrease({ doc, onClose, onSaved }: { doc: ManagementDoc
           dailyAllowance: monthly ? 0 : (e.dailyAllowance ?? 0),
           monthly: monthly ? (e.monthlySalary ?? 0) : 0,
           monthlyAllowance: monthly ? (e.monthlyAllowance ?? 0) : 0,
+          accountingIncrease: 0,
         },
       ].sort((a, b) => a.name.localeCompare(b.name)),
     );
@@ -146,11 +147,11 @@ export function EditWageIncrease({ doc, onClose, onSaved }: { doc: ManagementDoc
       </div>
 
       <div className="max-h-[70vh] overflow-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-1)]">
-        <table className="w-full min-w-[980px] border-separate border-spacing-0 text-sm">
+        <table className="w-full min-w-[1100px] border-separate border-spacing-0 text-sm">
           <thead className="sticky top-0 z-10 bg-[var(--surface-1)] text-left text-xs text-[var(--text-muted)]">
             <tr>
-              {["Name", "Position", "Pay type", "Rate", "Allowance", "New daily", "Salary increase", "Overall increase", ""].map((h, i) => (
-                <th key={h || i} className={`border-b border-[var(--border-hairline)] px-2 py-2 font-medium ${i >= 3 && i <= 7 ? "text-right" : ""}`}>
+              {["Name", "Position", "Pay type", "Rate", "Allowance", "Accounting increase", "New daily", "Salary increase", "Overall increase", ""].map((h, i) => (
+                <th key={h || i} className={`border-b border-[var(--border-hairline)] px-2 py-2 font-medium ${i >= 3 && i <= 8 ? "text-right" : ""}`}>
                   {h}
                 </th>
               ))}
@@ -198,6 +199,19 @@ export function EditWageIncrease({ doc, onClose, onSaved }: { doc: ManagementDoc
                       onChange={(e) => set(i, monthly ? { monthlyAllowance: toNum(e.target.value) } : { dailyAllowance: toNum(e.target.value) })}
                       className={num}
                     />
+                  </td>
+                  <td className="border-b border-[var(--gridline)] px-2 py-1.5">
+                    <div className="text-[10px] text-[var(--text-muted)]">{monthly ? "—" : "a day, added"}</div>
+                    {!monthly && (
+                      <input
+                        inputMode="decimal"
+                        defaultValue={r.accountingIncrease || ""}
+                        placeholder="0"
+                        key={`${r.no}-${r.payType}-acct`}
+                        onChange={(e) => set(i, { accountingIncrease: toNum(e.target.value) })}
+                        className={num}
+                      />
+                    )}
                   </td>
                   <td className="border-b border-[var(--gridline)] px-2 py-1.5 text-right text-[var(--text-primary)] tabular-nums">{money(c.newDaily)}</td>
                   <td className="border-b border-[var(--gridline)] px-2 py-1.5 text-right text-[var(--text-primary)] tabular-nums">{money(c.salaryIncrease)}</td>

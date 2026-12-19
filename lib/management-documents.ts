@@ -25,6 +25,9 @@ export interface WageIncreaseRow {
   oldTotal: number;
   mandatory: number;
   distortion: number;
+  // A further daily increase the company gives on top (e.g. the Accounting
+  // increase). Missing on older documents: 0.
+  accountingIncrease?: number;
   newDaily: number;
   newMonthly: number;
   newTotal: number;
