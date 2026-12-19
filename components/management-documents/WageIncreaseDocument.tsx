@@ -8,7 +8,7 @@ const money = (n: number | null | undefined) => (n == null ? "—" : (Number(n) 
 const peso = (n: number | null | undefined) => (n == null ? "—" : `₱${money(n)}`);
 const longDate = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" });
 
-type Col = { key: keyof WageIncreaseRow; label: string; strong?: boolean; highlight?: boolean };
+type Col = { key: keyof WageIncreaseRow; label: string; strong?: boolean; highlight?: boolean; green?: boolean };
 const GROUPS: { title: string; tone: string; cols: Col[] }[] = [
   {
     title: "Before increase",
@@ -25,8 +25,8 @@ const GROUPS: { title: string; tone: string; cols: Col[] }[] = [
     title: "After increase",
     tone: "bg-[#1F5E3B]",
     cols: [
-      { key: "mandatory", label: "Mandatory increase (minimum wage)" },
-      { key: "distortion", label: "Wage distortion adj. (Pineda)" },
+      { key: "mandatory", label: "Mandatory increase (minimum wage)", strong: true, green: true },
+      { key: "distortion", label: "Wage distortion adj. (Pineda)", strong: true, green: true },
       { key: "newDaily", label: "New daily basic" },
       { key: "newMonthly", label: "New monthly basic" },
       { key: "newTotal", label: "New total monthly salary", strong: true },
@@ -73,6 +73,8 @@ const GROUPS: { title: string; tone: string; cols: Col[] }[] = [
 ];
 
 const hl = "bg-[#FFF2CC] text-[#111]";
+// The daily increase (mandatory or wage distortion).
+const green = "bg-[#D9EAD3] text-[#111]";
 
 // The Cabanatuan-style salary increase computation, as signed by management.
 export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocument; signatures: Partial<Record<MdStep, string>> }) {
@@ -82,14 +84,15 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
   const names: Record<MdStep, string | null> = { prepare: doc.prepareName, check: doc.checkName, approve: doc.approveName };
 
   return (
-    <div className="space-y-5">
+    // A white sheet in every theme, like the printed computation.
+    <div className="space-y-5 rounded-xl border border-[#d4d4d4] bg-white p-4 text-[#111] sm:p-6">
       <div>
-        <h2 className="text-lg font-semibold text-[var(--text-primary)]">{doc.title}</h2>
-        <p className="text-sm text-[var(--text-secondary)]">
+        <h2 className="text-lg font-semibold text-[#111]">{doc.title}</h2>
+        <p className="text-sm text-[#444]">
           {d.wageOrder} · effective {longDate(d.effective)} · minimum wage ₱{money(d.inputs.oldMinimum)} → ₱{money(d.inputs.newMinimum)} (+₱{money(d.inputs.increase)} a day)
         </p>
         {d.toConfirm && (
-          <div className="mt-2 flex items-start gap-2 rounded-lg border border-[var(--status-warning,#b7791f)]/50 bg-[var(--status-warning,#b7791f)]/10 px-3 py-2 text-xs text-[var(--text-secondary)]">
+          <div className="mt-2 flex items-start gap-2 rounded-lg border border-[var(--status-warning,#b7791f)]/50 bg-[var(--status-warning,#b7791f)]/10 px-3 py-2 text-xs text-[#444]">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
             <span>The new minimum wage (₱{money(d.inputs.newMinimum)}) and its effective date are still to be confirmed against the official wage order.</span>
           </div>
@@ -103,17 +106,17 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
           { label: "Overall increase a month", value: s.overallIncrease, strong: true },
           { label: "Overall increase a year", value: s.overallIncrease * 12, strong: true },
         ].map((k) => (
-          <div key={k.label} className={`rounded-xl border bg-[var(--surface-1)] p-3 ${k.strong ? "border-[var(--series-1)] border-l-4" : "border-[var(--border-hairline)]"}`}>
-            <div className="text-xs text-[var(--text-muted)]">{k.label}</div>
-            <div className="mt-1 text-lg font-semibold text-[var(--text-primary)] tabular-nums">{peso(k.value)}</div>
+          <div key={k.label} className={`rounded-xl border bg-[#fff] p-3 ${k.strong ? "border-[#1F5E3B] border-l-4" : "border-[#d4d4d4]"}`}>
+            <div className="text-xs text-[#666]">{k.label}</div>
+            <div className="mt-1 text-lg font-semibold text-[#111] tabular-nums">{peso(k.value)}</div>
           </div>
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-1)]">
+      <div className="overflow-x-auto rounded-xl border border-[#d4d4d4] bg-[#fff]">
         <table className="w-full min-w-[520px] text-sm">
           <thead>
-            <tr className="border-b border-[var(--border-hairline)] text-left text-xs text-[var(--text-muted)]">
+            <tr className="border-b border-[#d4d4d4] text-left text-xs text-[#666]">
               <th className="px-3 py-2 font-medium">Summary ({s.employees} employees: {s.minimumWage} minimum wage, {s.aboveMinimum} above minimum, {s.fixedRate} fixed rate)</th>
               <th className="px-3 py-2 text-right font-medium">Before</th>
               <th className="px-3 py-2 text-right font-medium">After</th>
@@ -126,24 +129,24 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
               { label: "Employer share (SSS incl. EC + PhilHealth)", a: s.oldEr, b: s.newEr, c: s.erIncrease },
               { label: "Employee share (SSS + PhilHealth)", a: s.oldEe, b: s.newEe, c: s.eeIncrease },
             ].map((r) => (
-              <tr key={r.label} className="border-b border-[var(--gridline)]">
-                <td className="px-3 py-2 text-[var(--text-primary)]">{r.label}</td>
-                <td className="px-3 py-2 text-right text-[var(--text-secondary)]">{peso(r.a)}</td>
-                <td className="px-3 py-2 text-right text-[var(--text-secondary)]">{peso(r.b)}</td>
-                <td className="px-3 py-2 text-right font-semibold text-[var(--text-primary)]">{peso(r.c)}</td>
+              <tr key={r.label} className="border-b border-[#e5e5e5]">
+                <td className="px-3 py-2 text-[#111]">{r.label}</td>
+                <td className="px-3 py-2 text-right text-[#444]">{peso(r.a)}</td>
+                <td className="px-3 py-2 text-right text-[#444]">{peso(r.b)}</td>
+                <td className="px-3 py-2 text-right font-semibold text-[#111]">{peso(r.c)}</td>
               </tr>
             ))}
             <tr>
-              <td className="px-3 py-2 font-semibold text-[var(--text-primary)]">Overall increase (salary + employer share)</td>
+              <td className="px-3 py-2 font-semibold text-[#111]">Overall increase (salary + employer share)</td>
               <td />
-              <td className="px-3 py-2 text-right text-xs text-[var(--text-muted)]">a year: {peso(s.overallIncrease * 12)}</td>
+              <td className="px-3 py-2 text-right text-xs text-[#666]">a year: {peso(s.overallIncrease * 12)}</td>
               <td className={`px-3 py-2 text-right font-semibold ${hl}`}>{peso(s.overallIncrease)}</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-1)]">
+      <div className="overflow-x-auto rounded-xl border border-[#d4d4d4] bg-[#fff]">
         <table className="w-max min-w-full border-collapse text-xs tabular-nums">
           <thead>
             <tr>
@@ -156,13 +159,13 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
                 </th>
               ))}
             </tr>
-            <tr className="text-[var(--text-muted)]">
-              <th className="sticky left-0 z-10 min-w-[190px] border-b border-[var(--border-hairline)] bg-[var(--surface-1)] px-2 py-2 text-left font-medium">Name</th>
-              <th className="min-w-[150px] border-b border-[var(--border-hairline)] px-2 py-2 text-left font-medium">Position</th>
-              <th className="min-w-[150px] border-b border-[var(--border-hairline)] px-2 py-2 text-left font-medium">Classification</th>
+            <tr className="text-[#666]">
+              <th className="sticky left-0 z-10 min-w-[190px] border-b border-[#d4d4d4] bg-[#fff] px-2 py-2 text-left font-medium">Name</th>
+              <th className="min-w-[150px] border-b border-[#d4d4d4] px-2 py-2 text-left font-medium">Position</th>
+              <th className="min-w-[150px] border-b border-[#d4d4d4] px-2 py-2 text-left font-medium">Classification</th>
               {GROUPS.flatMap((g) =>
                 g.cols.map((c) => (
-                  <th key={g.title + c.key} className="max-w-[96px] min-w-[84px] border-b border-l border-[var(--border-hairline)] px-2 py-2 text-right align-bottom font-medium">
+                  <th key={g.title + c.key} className={`max-w-[96px] min-w-[84px] border-b border-l border-[#d4d4d4] px-2 py-2 text-right align-bottom font-medium ${c.green ? `${green} font-semibold` : ""}`}>
                     {c.label}
                   </th>
                 )),
@@ -171,13 +174,13 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
           </thead>
           <tbody>
             {d.rows.map((r) => (
-              <tr key={r.no} className="border-b border-[var(--gridline)]">
-                <td className="sticky left-0 z-10 bg-[var(--surface-1)] px-2 py-1.5 font-medium whitespace-nowrap text-[var(--text-primary)]">{r.name}</td>
-                <td className="px-2 py-1.5 whitespace-nowrap text-[var(--text-secondary)]">{r.position}</td>
-                <td className="px-2 py-1.5 whitespace-nowrap text-[var(--text-secondary)]">{r.classification}</td>
+              <tr key={r.no} className="border-b border-[#e5e5e5]">
+                <td className="sticky left-0 z-10 bg-[#fff] px-2 py-1.5 font-medium whitespace-nowrap text-[#111]">{r.name}</td>
+                <td className="px-2 py-1.5 whitespace-nowrap text-[#444]">{r.position}</td>
+                <td className="px-2 py-1.5 whitespace-nowrap text-[#444]">{r.classification}</td>
                 {GROUPS.flatMap((g) =>
                   g.cols.map((c) => (
-                    <td key={g.title + c.key} className={`border-l border-[var(--gridline)] px-2 py-1.5 text-right ${c.strong ? "font-semibold" : ""} ${c.highlight ? hl : "text-[var(--text-primary)]"}`}>
+                    <td key={g.title + c.key} className={`border-l border-[#e5e5e5] px-2 py-1.5 text-right ${c.strong ? "font-semibold" : ""} ${c.green ? green : c.highlight ? hl : "text-[#111]"}`}>
                       {money(r[c.key] as number | null)}
                     </td>
                   )),
@@ -185,11 +188,11 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
               </tr>
             ))}
             <tr className="font-semibold">
-              <td className="sticky left-0 z-10 bg-[var(--surface-1)] px-2 py-2 text-[var(--text-primary)]">TOTAL</td>
+              <td className="sticky left-0 z-10 bg-[#fff] px-2 py-2 text-[#111]">TOTAL</td>
               <td colSpan={2} />
               {GROUPS.flatMap((g) =>
                 g.cols.map((c) => (
-                  <td key={g.title + c.key} className={`border-l border-[var(--gridline)] px-2 py-2 text-right ${c.highlight ? hl : "text-[var(--text-primary)]"}`}>
+                  <td key={g.title + c.key} className={`border-l border-[#e5e5e5] px-2 py-2 text-right ${c.green ? green : c.highlight ? hl : "text-[#111]"}`}>
                     {d.totals[c.key] == null ? "" : money(d.totals[c.key])}
                   </td>
                 )),
@@ -199,13 +202,13 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
         </table>
       </div>
 
-      <ol className="list-decimal space-y-1 pl-5 text-xs text-[var(--text-secondary)]">
+      <ol className="list-decimal space-y-1 pl-5 text-xs text-[#444]">
         {d.notes.map((n) => (
           <li key={n}>{n}</li>
         ))}
       </ol>
 
-      <div className="grid gap-4 rounded-xl border border-[var(--border-hairline)] bg-white p-4 text-[#111] sm:grid-cols-3">
+      <div className="grid gap-4 rounded-xl border border-[#d4d4d4] bg-white p-4 text-[#111] sm:grid-cols-3">
         {(["prepare", "check", "approve"] as MdStep[]).map((step) => (
           <div key={step}>
             <div className="text-xs">{STEP_LABEL[step]}:</div>
