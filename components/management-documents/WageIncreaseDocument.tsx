@@ -8,8 +8,8 @@ const money = (n: number | null | undefined) => (n == null ? "—" : (Number(n) 
 const peso = (n: number | null | undefined) => (n == null ? "—" : `₱${money(n)}`);
 const longDate = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" });
 
-type Col = { key: keyof WageIncreaseRow; label: string; strong?: boolean; highlight?: boolean; green?: boolean };
-const GROUPS: { title: string; tone: string; cols: Col[] }[] = [
+export type Col = { key: keyof WageIncreaseRow; label: string; strong?: boolean; highlight?: boolean; green?: boolean };
+export const GROUPS: { title: string; tone: string; cols: Col[] }[] = [
   {
     title: "Before increase",
     tone: "bg-[#595959]",

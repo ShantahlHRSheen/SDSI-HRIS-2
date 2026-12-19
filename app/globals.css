@@ -285,6 +285,18 @@ body {
   display: none;
 }
 
+/* Management Documents (salary increase): printed on A4 landscape, the
+   wide table in two parts (components/management-documents/WageIncreasePrint.tsx). */
+@page md-landscape {
+  size: A4 landscape;
+  margin: 10mm;
+}
+.md-print {
+  page: md-landscape;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
 /* Vouchers (the only multi-page print job); the margins themselves are
    padding on .print-stack-page above. */
 @page print-stack {
