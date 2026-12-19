@@ -1,14 +1,14 @@
 -- =============================================================================
--- Shantahl HRIS — phase 114: Photobooth photos (Stage 2), kept for 24 hours
+-- Shantahl HRIS — phase 114: Photobooth photos (Stage 2), kept for 2 days (48 hours)
 --
 --   * photobooth (private storage): the finished photobooth photos, named
 --     <employee id>__<time>.jpg. No table: the gallery lists the folder.
 --   * Every signed-in employee sees all of them (HR's choice). No one outside
 --     the HRIS can open them.
 --   * Each employee uploads only under their own id.
---   * Deleting: your own photo, or HR any photo, at any time; and anyone
---     signed in can delete photos older than 24 hours — the Photobooth page
---     does this each time it opens, so photos last a day.
+--   * Deleting: HR can delete any photo at any time, and employees their own;
+--     anyone signed in can delete photos older than 2 days (48 hours) — the
+--     Photobooth page does this each time it opens, so photos last 2 days.
 --
 -- Safe to run any time, and safe to re-run.
 -- =============================================================================
@@ -33,6 +33,6 @@ create policy "photobooth delete" on storage.objects for delete to authenticated
     and (
       split_part(name, '__', 1) = app_current_employee_id()
       or app_has_any_role(array['hr_admin']::app_role[])
-      or created_at < now() - interval '24 hours'
+      or created_at < now() - interval '48 hours'
     )
   );

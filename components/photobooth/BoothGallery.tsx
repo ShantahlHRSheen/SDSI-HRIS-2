@@ -8,7 +8,7 @@ import type { Employee } from "@/lib/types";
 const time = (iso: string) => new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 const hoursLeft = (iso: string) => Math.max(0, Math.ceil(PHOTOBOOTH_HOURS - (Date.now() - new Date(iso).getTime()) / 3600_000));
 
-// Everyone's photobooth photos of the last 24 hours (they're deleted after
+// Everyone's photobooth photos of the last 2 days (they're deleted after
 // that). Opening it also clears out older ones.
 export function BoothGallery({ reloadKey, meId, isHr, employees }: { reloadKey: number; meId?: string; isHr: boolean; employees: Employee[] }) {
   const [photos, setPhotos] = useState<BoothPhoto[] | null>(null);
@@ -70,11 +70,11 @@ export function BoothGallery({ reloadKey, meId, isHr, employees }: { reloadKey: 
   return (
     <div className="mx-auto mt-8 max-w-5xl">
       <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-        <Images size={16} className="text-[var(--series-1)]" /> Today&rsquo;s photos
+        <Images size={16} className="text-[var(--series-1)]" /> Recent photos
       </div>
-      <p className="mb-3 text-xs text-[var(--text-muted)]">Everyone&rsquo;s uploads from the last {PHOTOBOOTH_HOURS} hours. Photos are deleted after {PHOTOBOOTH_HOURS} hours — download the ones you want to keep.</p>
+      <p className="mb-3 text-xs text-[var(--text-muted)]">Everyone&rsquo;s uploads from the last 2 days. Photos are deleted after 2 days — download the ones you want to keep. HR can delete any photo.</p>
       {error && <div className="mb-3 rounded-lg border border-[var(--status-critical)]/40 px-3 py-2 text-sm text-[var(--status-critical)]">{error}</div>}
-      {photos && photos.length === 0 && <div className="rounded-xl border border-dashed border-[var(--border-hairline)] p-6 text-center text-sm text-[var(--text-muted)]">No photos yet today. Be the first!</div>}
+      {photos && photos.length === 0 && <div className="rounded-xl border border-dashed border-[var(--border-hairline)] p-6 text-center text-sm text-[var(--text-muted)]">No photos yet. Be the first!</div>}
       {photos && photos.length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {photos.map((p) => (

@@ -119,11 +119,11 @@ export async function composePhotobooth(layout: PhotoboothLayout, shots: HTMLCan
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't make the photo."))), "image/jpeg", 0.92));
 }
 
-// ---- Stage 2: shared for 24 hours (supabase/migrate_phase114_photobooth.sql) ----
+// ---- Stage 2: shared for 2 days (supabase/migrate_phase114_photobooth.sql) ----
 
 
 export const PHOTOBOOTH_BUCKET = "photobooth";
-export const PHOTOBOOTH_HOURS = 24;
+export const PHOTOBOOTH_HOURS = 48; // 2 days, then deleted
 
 export interface BoothPhoto {
   name: string; // <employee id>__<time>.jpg
@@ -142,7 +142,7 @@ export async function uploadBoothPhoto(employeeId: string, jpeg: Blob): Promise<
   return { name, employeeId, createdAt: new Date().toISOString() };
 }
 
-// Photos of the last 24 hours, newest first.
+// Photos of the last 2 days, newest first.
 export async function listBoothPhotos(): Promise<BoothPhoto[]> {
   const { data, error } = await bucket().list("", { limit: 1000, sortBy: { column: "created_at", order: "desc" } });
   if (error) throw new Error(setupError(error.message));
@@ -152,7 +152,7 @@ export async function listBoothPhotos(): Promise<BoothPhoto[]> {
     .map((f) => ({ name: f.name, employeeId: f.name.split("__")[0], createdAt: f.created_at as string }));
 }
 
-// Deletes photos older than 24 hours (anyone signed in may). Quietly does
+// Deletes photos older than 2 days (anyone signed in may). Quietly does
 // nothing if it can't.
 export async function removeOldBoothPhotos(): Promise<number> {
   const { data } = await bucket().list("", { limit: 1000, sortBy: { column: "created_at", order: "asc" } });
