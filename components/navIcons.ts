@@ -1,4 +1,4 @@
-import { AlarmClockOff, Baby, BadgeCheck, CalendarClock, BarChart3, Bell, BookOpen, BookText, CalendarCheck, CalendarDays, Car, ChartColumn, ClipboardList, Clock, FileBadge, FilePen, FileSpreadsheet, FileText, Gavel, Globe, Gift, HandCoins, History, House, IdCard, Landmark, LayoutDashboard, Megaphone, MessageSquareText, MessagesSquare, Network, Receipt, ScrollText, Settings, ShieldAlert, Timer, UserPlus, UserX, Video, Users, Wallet, type LucideIcon, MapPinCheck } from "lucide-react";
+import { AlarmClockOff, Baby, BadgeCheck, CalendarClock, BarChart3, Bell, BookOpen, BookText, CalendarCheck, CalendarDays, Car, ChartColumn, ClipboardList, Clock, FileBadge, FilePen, FileSpreadsheet, FileText, Gavel, Globe, Gift, HandCoins, History, House, IdCard, Landmark, LayoutDashboard, Megaphone, MessageSquareText, MessagesSquare, Network, Receipt, ScrollText, Settings, ShieldAlert, Timer, UserPlus, UserX, Video, Users, Wallet, type LucideIcon, MapPinCheck, Aperture } from "lucide-react";
 
 // The menu's icon for each page (components/Sidebar.tsx), by link.
 export const NAV_ICONS: Record<string, LucideIcon> = {
@@ -14,6 +14,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "/modules/attendance": CalendarCheck,
   "/wfh": House,
   "/time-clock": MapPinCheck,
+  "/photobooth": Aperture,
   "/modules/leave": CalendarDays,
   "/modules/overtime": Timer,
   "/modules/corrections": FilePen,
