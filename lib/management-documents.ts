@@ -185,3 +185,8 @@ export async function mdSignatureUrls(d: ManagementDocument): Promise<Partial<Re
   );
   return out;
 }
+
+// HR edits the title and figures while it's with HR (phase 116).
+export const saveManagementDocument = (id: string, title: string, data: WageIncreaseData) => rpc("md_save", { p_id: id, p_title: title, p_data: data as unknown as Row });
+// HR takes back a sent document to edit it; it has to be signed again.
+export const recallManagementDocument = (id: string) => rpc("md_recall", { p_id: id });
