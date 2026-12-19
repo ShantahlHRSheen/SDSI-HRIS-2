@@ -27,6 +27,7 @@ const GROUPS: { title: string; tone: string; cols: Col[] }[] = [
     cols: [
       { key: "mandatory", label: "Mandatory increase (minimum wage)", strong: true, green: true },
       { key: "distortion", label: "Wage distortion adj. (Pineda)", strong: true, green: true },
+      { key: "accountingIncrease", label: "Accounting increase", strong: true, green: true },
       { key: "newDaily", label: "New daily basic" },
       { key: "newMonthly", label: "New monthly basic" },
       { key: "newTotal", label: "New total monthly salary", strong: true },
@@ -181,7 +182,7 @@ export function WageIncreaseDocument({ doc, signatures }: { doc: ManagementDocum
                 {GROUPS.flatMap((g) =>
                   g.cols.map((c) => (
                     <td key={g.title + c.key} className={`border-b border-l border-[#e5e5e5] px-2 py-1.5 text-right ${c.strong ? "font-semibold" : ""} ${c.green ? green : c.highlight ? hl : "text-[#111]"}`}>
-                      {money(r[c.key] as number | null)}
+                      {money((r[c.key] as number | null | undefined) ?? (c.key === "accountingIncrease" ? 0 : null))}
                     </td>
                   )),
                 )}

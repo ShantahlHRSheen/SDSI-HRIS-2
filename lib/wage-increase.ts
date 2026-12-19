@@ -4,6 +4,7 @@ import type { WageIncreaseData, WageIncreaseRow } from "./management-documents";
 // as HR's Excel. HR edits the inputs; everything else is worked out here.
 //   * Daily-paid at or below the old minimum: mandatory increase = new − old minimum.
 //   * Daily-paid above it: wage distortion (Pineda) = old minimum ÷ daily rate × increase.
+//   * Plus any Accounting increase a day HR enters (daily-paid).
 //   * Monthly-paid: fixed rate, no change.
 //   * Monthly basic of daily-paid = daily rate × 313 ÷ 12; monthly allowance
 //     = daily allowance × 26 days (monthly-paid: the monthly allowance only).
@@ -38,6 +39,9 @@ export interface WageIncreaseInput {
   // Monthly-paid: the monthly basic and monthly allowance.
   monthly: number;
   monthlyAllowance: number;
+  // Accounting increase a day, on top of the mandatory increase or wage
+  // distortion (daily-paid only).
+  accountingIncrease: number;
 }
 
 export const inputOf = (r: WageIncreaseRow): WageIncreaseInput => ({
@@ -49,6 +53,7 @@ export const inputOf = (r: WageIncreaseRow): WageIncreaseInput => ({
   dailyAllowance: r.payType === "Daily" ? (r.dailyAllowance ?? 0) : 0,
   monthly: r.payType === "Monthly" ? r.oldMonthly : 0,
   monthlyAllowance: r.payType === "Monthly" ? r.monthlyAllowance : 0,
+  accountingIncrease: r.payType === "Daily" ? (r.accountingIncrease ?? 0) : 0,
 });
 
 export function computeRow(x: WageIncreaseInput, oldMin: number, newMin: number): WageIncreaseRow {
@@ -61,7 +66,8 @@ export function computeRow(x: WageIncreaseInput, oldMin: number, newMin: number)
   const monthlyAllowance = monthly ? r2(x.monthlyAllowance) : r2((dailyAllowance ?? 0) * ALLOWANCE_DAYS);
   const mandatory = !monthly && oldDaily <= oldMin ? r2(newMin - oldDaily) : 0;
   const distortion = !monthly && oldDaily > oldMin ? r2((oldMin / oldDaily) * inc) : 0;
-  const newDaily = r2(oldDaily + mandatory + distortion);
+  const accountingIncrease = monthly ? 0 : r2(x.accountingIncrease ?? 0);
+  const newDaily = r2(oldDaily + mandatory + distortion + accountingIncrease);
   const newMonthly = monthly ? oldMonthly : r2(newDaily * FACTOR);
   const oldTotal = r2(oldMonthly + monthlyAllowance);
   const newTotal = r2(newMonthly + monthlyAllowance);
@@ -80,6 +86,7 @@ export function computeRow(x: WageIncreaseInput, oldMin: number, newMin: number)
     oldTotal,
     mandatory,
     distortion,
+    accountingIncrease,
     newDaily,
     newMonthly,
     newTotal,
@@ -110,7 +117,7 @@ export function computeRow(x: WageIncreaseInput, oldMin: number, newMin: number)
 
 // Columns added up in the TOTAL row.
 const TOTALED: (keyof WageIncreaseRow)[] = [
-  "oldMonthly", "monthlyAllowance", "oldTotal", "mandatory", "distortion", "newMonthly", "newTotal", "salaryIncrease",
+  "oldMonthly", "monthlyAllowance", "oldTotal", "mandatory", "distortion", "accountingIncrease", "newMonthly", "newTotal", "salaryIncrease",
   "oldSssEe", "oldSssEr", "oldPhEe", "oldPhEr", "newSssEe", "newSssEr", "newPhEe", "newPhEr",
   "sssErIncrease", "phErIncrease", "erIncrease", "eeIncrease", "overallIncrease",
 ];
