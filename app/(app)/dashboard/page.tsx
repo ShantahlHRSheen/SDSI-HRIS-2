@@ -9,6 +9,7 @@ import { TODAY } from "@/lib/mock-data";
 import { PageHeader } from "@/components/PageHeader";
 import { NeedsYourAction } from "@/components/dashboard/NeedsYourAction";
 import { MyTimeClock } from "@/components/time-clock/MyTimeClock";
+import { ManagementDocumentsHighlight } from "@/components/management-documents/ManagementDocumentsHighlight";
 import { StatTile } from "@/components/StatTile";
 import { Badge } from "@/components/Badge";
 import { HBarChart } from "@/components/charts/HBarChart";
@@ -158,6 +159,7 @@ export default function DashboardPage() {
       />
       <MyTimeClock heading />
       <NeedsYourAction />
+      <ManagementDocumentsHighlight />
 
       {/* --- Monthly Employer Payroll Expense -------------------------------- */}
       <section className="mt-6">
